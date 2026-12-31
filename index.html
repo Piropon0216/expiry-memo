@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1f6f54">
+<title>賞味期限メモ</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d2421;--sub:#6b746f;--line:#e2e0d8;--accent:#1f6f54;--warn:#c98a00;--bad:#c0392b}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--card:#1e2421;--ink:#e9ece9;--sub:#98a29c;--line:#2e3632;--accent:#4fb38f}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:96px}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;position:sticky;top:0;background:var(--bg);z-index:2}
+h1{font-size:18px;margin:0}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:#fff}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+button.small{padding:6px 10px;font-size:13px}
+main{padding:0 12px}
+.summary{display:flex;gap:8px;margin:4px 0 12px}
+.summary div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.summary b{display:block;font-size:20px}
+.summary span{font-size:12px;color:var(--sub)}
+.item{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--accent);border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+.item.soon{border-left-color:var(--warn)}.item.over{border-left-color:var(--bad)}
+.item .body{flex:1;min-width:0}
+.item .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .meta{font-size:12px;color:var(--sub)}
+.item .days{font-size:13px;font-weight:700;white-space:nowrap}
+.soon .days{color:var(--warn)}.over .days{color:var(--bad)}
+.empty{text-align:center;color:var(--sub);padding:48px 16px}
+.fab{position:fixed;left:0;right:0;bottom:0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;background:linear-gradient(transparent,var(--bg) 35%)}
+.fab button{flex:1;padding:14px;font-size:16px}
+.fab button.ghost{flex:0 0 auto;background:var(--card)}
+dialog{border:0;border-radius:16px;padding:18px;width:min(92vw,440px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 12px;font-size:16px}
+label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
+input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:8px;margin-top:16px}.row button{flex:1}
+.note{font-size:12px;color:var(--sub);margin-top:8px;line-height:1.5}
+#toast{position:fixed;left:12px;right:12px;bottom:96px;background:#222;color:#fff;padding:12px;border-radius:10px;font-size:13px;display:none;z-index:9;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>賞味期限メモ</h1>
+  <div>
+    <button class="ghost small" id="btnLogin">サインイン</button>
+    <button class="ghost small" id="btnSettings">設定</button>
+  </div>
+</header>
+<main>
+  <div class="summary">
+    <div><b id="cOver">0</b><span>期限切れ</span></div>
+    <div><b id="cSoon">0</b><span>3日以内</span></div>
+    <div><b id="cAll">0</b><span>登録数</span></div>
+  </div>
+  <div id="list"></div>
+</main>
+<div class="fab">
+  <button id="btnShoot">写真で登録</button>
+  <button class="ghost" id="btnManual">手入力</button>
+</div>
+<input type="file" id="file" accept="image/*" capture="environment" multiple hidden>
+<div id="toast"></div>
+
+<dialog id="dlgItem">
+  <h2 id="dlgTitle">内容を確認</h2>
+  <label>商品名</label><input id="fName">
+  <label>期限日</label><input id="fDate" type="date">
+  <label>種別</label>
+  <select id="fType"><option value="best">賞味期限</option><option value="use">消費期限</option></select>
+  <label>保管場所</label>
+  <select id="fPlace"><option>冷蔵</option><option>冷凍</option><option>常温</option></select>
+  <label>バーコード（任意）</label><input id="fCode" inputmode="numeric">
+  <div class="note" id="fNote"></div>
+  <div class="row"><button class="ghost" id="btnCancel">やめる</button><button id="btnSave">保存</button></div>
+</dialog>
+
+<dialog id="dlgSet">
+  <h2>設定（Foundry キーレス接続）</h2>
+  <label>テナントID</label><input id="sTenant" placeholder="xxxxxxxx-xxxx-...">
+  <label>アプリ登録のクライアントID（SPA）</label><input id="sClient" placeholder="xxxxxxxx-xxxx-...">
+  <label>エンドポイント</label><input id="sEndpoint" placeholder="https://＜リソース名＞.openai.azure.com">
+  <label>デプロイ名（画像対応モデル）</label><input id="sModel" placeholder="例: gpt-xx-mini">
+  <div class="note">ここに入れる値はどれも秘密情報ではありません。APIキーは使いません。<br>リダイレクトURI: <span id="sRedirect"></span></div>
+  <div class="row"><button class="ghost" id="btnExport">JSON書き出し</button><button id="btnSetSave">保存</button></div>
+</dialog>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const SCOPES = ["https://ai.azure.com/.default"];
+const REDIRECT = location.origin + location.pathname;
+const cfg = JSON.parse(localStorage.getItem("cfg") || "{}");
+let pca = null, account = null, editing = null;
+
+const toast = (m, ms = 4000) => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", ms); };
+
+/* ---------- IndexedDB（データは端末内のみ） ---------- */
+const db = await new Promise((ok, ng) => {
+  const r = indexedDB.open("expiry", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("items", { keyPath: "id" });
+  r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error);
+});
+const tx = (mode, fn) => new Promise((ok, ng) => { const t = db.transaction("items", mode); const q = fn(t.objectStore("items")); t.oncomplete = () => ok(q.result); t.onerror = () => ng(t.error); });
+const allItems = () => tx("readonly", s => s.getAll());
+const putItem = it => tx("readwrite", s => s.put(it));
+const delItem = id => tx("readwrite", s => s.delete(id));
+
+/* ---------- 一覧 ---------- */
+const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const daysLeft = iso => Math.round((new Date(iso + "T00:00:00") - today()) / 86400000);
+async function render() {
+  const items = (await allItems()).sort((a, b) => a.date.localeCompare(b.date));
+  const list = $("list"); list.replaceChildren();
+  let over = 0, soon = 0;
+  for (const it of items) {
+    const d = daysLeft(it.date);
+    const cls = d < 0 ? "over" : d <= 3 ? "soon" : "";
+    if (d < 0) over++; else if (d <= 3) soon++;
+    const el = document.createElement("div"); el.className = "item " + cls;
+    const body = document.createElement("div"); body.className = "body";
+    const name = document.createElement("div"); name.className = "name"; name.textContent = it.name;
+    const meta = document.createElement("div"); meta.className = "meta";
+    meta.textContent = `${it.type === "use" ? "消費" : "賞味"} ${it.date}・${it.place}`;
+    body.append(name, meta);
+    const days = document.createElement("div"); days.className = "days";
+    days.textContent = d < 0 ? `${-d}日超過` : d === 0 ? "今日まで" : `あと${d}日`;
+    const done = document.createElement("button"); done.className = "ghost small"; done.textContent = "食べた";
+    done.onclick = async e => { e.stopPropagation(); await delItem(it.id); render(); };
+    el.onclick = () => openItem(it);
+    el.append(body, days, done); list.append(el);
+  }
+  if (!items.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "まだ登録がありません。「写真で登録」から始めてください。"; list.append(e); }
+  $("cOver").textContent = over; $("cSoon").textContent = soon; $("cAll").textContent = items.length;
+}
+
+function openItem(it, note = "") {
+  editing = it.id || null;
+  $("dlgTitle").textContent = editing ? "編集" : "内容を確認";
+  $("fName").value = it.name || ""; $("fDate").value = it.date || "";
+  $("fType").value = it.type || "best"; $("fPlace").value = it.place || "冷蔵"; $("fCode").value = it.code || "";
+  $("fNote").textContent = note; $("dlgItem").showModal();
+}
+$("btnCancel").onclick = () => $("dlgItem").close();
+$("btnSave").onclick = async () => {
+  if (!$("fName").value.trim() || !$("fDate").value) return toast("商品名と期限日を入れてください");
+  await putItem({ id: editing || crypto.randomUUID(), name: $("fName").value.trim(), date: $("fDate").value, type: $("fType").value, place: $("fPlace").value, code: $("fCode").value.trim(), added: new Date().toISOString() });
+  $("dlgItem").close(); render();
+};
+$("btnManual").onclick = () => openItem({});
+
+/* ---------- 設定 ---------- */
+$("btnSettings").onclick = () => {
+  $("sTenant").value = cfg.tenant || ""; $("sClient").value = cfg.client || "";
+  $("sEndpoint").value = cfg.endpoint || ""; $("sModel").value = cfg.model || "";
+  $("sRedirect").textContent = REDIRECT; $("dlgSet").showModal();
+};
+$("btnSetSave").onclick = () => {
+  Object.assign(cfg, { tenant: $("sTenant").value.trim(), client: $("sClient").value.trim(), endpoint: $("sEndpoint").value.trim().replace(/\/+$/, ""), model: $("sModel").value.trim() });
+  localStorage.setItem("cfg", JSON.stringify(cfg)); location.reload();
+};
+$("btnExport").onclick = async () => {
+  const blob = new Blob([JSON.stringify(await allItems(), null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "expiry-items.json"; a.click();
+};
+
+/* ---------- Entra ID サインイン（キーなし） ---------- */
+async function initAuth() {
+  if (!cfg.tenant || !cfg.client) return;
+  try {
+    const { PublicClientApplication } = await import("https://cdn.jsdelivr.net/npm/@azure/msal-browser@4/+esm");
+    pca = new PublicClientApplication({
+      auth: { clientId: cfg.client, authority: `https://login.microsoftonline.com/${cfg.tenant}`, redirectUri: REDIRECT },
+      cache: { cacheLocation: "localStorage" }
+    });
+    await pca.initialize();
+    const r = await pca.handleRedirectPromise();
+    account = r?.account || pca.getAllAccounts()[0] || null;
+    if (account) $("btnLogin").textContent = "サインイン済";
+  } catch (e) { toast("サインイン初期化に失敗: " + e.message, 8000); }
+}
+$("btnLogin").onclick = () => {
+  if (!pca) return toast("先に「設定」でテナントIDとクライアントIDを入れてください");
+  if (account) return toast(account.username + " でサインイン中");
+  pca.loginRedirect({ scopes: SCOPES });
+};
+async function getToken() {
+  if (!pca || !account) throw new Error("サインインしてください");
+  try { return (await pca.acquireTokenSilent({ scopes: SCOPES, account })).accessToken; }
+  catch { await pca.acquireTokenRedirect({ scopes: SCOPES, account }); throw new Error("再サインインします"); }
+}
+
+/* ---------- 写真 → Foundry（Responses API） ---------- */
+const shrink = file => new Promise((ok, ng) => {
+  const img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k;
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(img.src); ok(c.toDataURL("image/jpeg", 0.85));
+  };
+  img.onerror = () => ng(new Error("画像を読めませんでした")); img.src = URL.createObjectURL(file);
+});
+
+async function readPhotos(files) {
+  const token = await getToken();
+  const images = await Promise.all([...files].slice(0, 3).map(shrink));
+  const t = new Date(), ymd = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  const prompt = `日本の食品パッケージの写真です。次のJSONだけを返してください（説明文なし）。
+{"name":"商品名","date":"YYYY-MM-DD または null","type":"best か use","code":"バーコード下の数字 または null","note":"読み取りで不確かな点。なければ空文字"}
+ルール: 今日は ${ymd}。「27.03.15」「2027.3.15」「270315」のような印字は年月日として解釈する。年月のみの表示はその月の末日にする。「消費期限」なら type は use、それ以外は best。期限の印字が読めなければ date は null にして推測しない。`;
+  const res = await fetch(`${cfg.endpoint}/openai/v1/responses`, {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: cfg.model, input: [{ role: "user", content: [{ type: "input_text", text: prompt }, ...images.map(u => ({ type: "input_image", image_url: u }))] }] })
+  });
+  if (!res.ok) throw new Error(`Foundry ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const data = await res.json();
+  const text = (data.output || []).flatMap(o => o.content || []).filter(c => c.type === "output_text").map(c => c.text).join("");
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("応答を解釈できませんでした");
+  return JSON.parse(m[0]);
+}
+
+$("btnShoot").onclick = () => {
+  if (!cfg.endpoint || !cfg.model) return toast("先に「設定」でエンドポイントとデプロイ名を入れてください");
+  if (!account) return toast("先にサインインしてください");
+  $("file").click();
+};
+$("file").onchange = async e => {
+  const files = e.target.files; if (!files.length) return;
+  toast("読み取り中…", 60000);
+  try {
+    const r = await readPhotos(files);
+    $("toast").style.display = "none";
+    openItem({ name: r.name || "", date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || "") ? r.date : "", type: r.type === "use" ? "use" : "best", code: r.code || "" },
+      [r.date ? "" : "期限の印字を読めませんでした。日付を入れてください。", r.note || ""].filter(Boolean).join(" "));
+  } catch (err) {
+    const cors = err instanceof TypeError ? "\n（ブラウザから直接呼べていない可能性があります＝CORS）" : "";
+    toast("失敗: " + err.message + cors, 10000);
+  } finally { e.target.value = ""; }
+};
+
+await initAuth();
+render();
+</script>
+</body>
+</html>
