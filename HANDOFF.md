@@ -17,6 +17,11 @@
   - スコープ: `https://ai.azure.com/.default`
   - 呼び先: `{endpoint}/openai/v1/responses`（Responses API、model にデプロイ名）
   - テナントID・クライアントID・エンドポイント・デプロイ名はアプリの設定画面で入力し localStorage に保存（コードには書かない）
+- 設定の受け渡し: 設定画面の「別の端末に設定を渡す」で、4つの値を `#setup=1&…` に入れたリンクとQRを作る
+  - `#` 以降はサーバーに送られない。受け取った側は読んだらすぐURLから消し、形（GUID、Azure のホスト、https）を確かめ、値を見せて、押されたときだけ保存する。別の設定があれば上書きを聞く
+  - リンクにサインイン情報や食品データは入れない。項目を足すときは `SETTINGS` に検査とセットで足す
+  - QR はページ内で描く（jsDelivr の qrcode-generator 1.4.4 を使用。値は外に送らない）
+- 品が登録されたら `navigator.storage.persist()` を呼び、ブラウザに自動で消されにくくする。結果は設定画面に出る
 
 ## データの形（IndexedDB `expiry`、version 2）
 

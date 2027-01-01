@@ -74,6 +74,11 @@ input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);b
 #dlgPhoto header button{flex:0 0 auto;color:#fff;border-color:#777}
 #dlgPhoto .cap{font-size:13px;opacity:.8}
 #pShots img{display:block;width:100%;max-height:82dvh;object-fit:contain;margin:0 auto 10px}
+#qr{display:block;width:min(100%,300px);margin:12px auto;border-radius:8px;background:#fff;image-rendering:pixelated}
+.values{margin:12px 0;font-size:13px}
+.values dt{color:var(--sub);font-size:12px;margin-top:8px}
+.values dd{margin:2px 0 0;overflow-wrap:anywhere}
+.values del{color:var(--sub);display:block}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
 .panel h2{font-size:15px;margin:0 0 4px}
 .panel .note{margin:0 0 10px}
@@ -153,6 +158,22 @@ input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);b
   <div class="row" id="rowDelete"><button class="ghost danger" id="btnDelete">登録ミスとして削除</button></div>
 </dialog>
 
+<dialog id="dlgShare">
+  <h2 tabindex="-1" autofocus>別の端末に設定を渡す</h2>
+  <div class="note">渡したい端末のカメラでQRを読むか、リンクを自分あてに送って開いてください。</div>
+  <canvas id="qr" role="img" aria-label="設定を渡すQRコード"></canvas>
+  <label for="shareLink">リンク</label><input id="shareLink" readonly>
+  <div class="note">入っているのは設定の値だけです。サインインの情報、食品、写真は入りません。自分の端末だけで使ってください。</div>
+  <div class="row"><button class="ghost" id="btnShareClose">閉じる</button><button id="btnCopy">リンクをコピー</button></div>
+</dialog>
+
+<dialog id="dlgSetup">
+  <h2 id="setupTitle" tabindex="-1" autofocus></h2>
+  <div class="note" id="setupNote"></div>
+  <dl class="values" id="setupValues"></dl>
+  <div class="row"><button class="ghost" id="btnSetupCancel">やめる</button><button id="btnSetupOk"></button></div>
+</dialog>
+
 <dialog id="dlgPhoto">
   <header><div><b id="pName"></b><div class="cap" id="pCap"></div></div><button class="ghost small" id="btnPhotoClose">閉じる</button></header>
   <div id="pShots"></div>
@@ -164,7 +185,8 @@ input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);b
   <label>アプリ登録のクライアントID（SPA）</label><input id="sClient" placeholder="xxxxxxxx-xxxx-...">
   <label>エンドポイント</label><input id="sEndpoint" placeholder="https://＜リソース名＞.openai.azure.com">
   <label>デプロイ名（画像対応モデル）</label><input id="sModel" placeholder="例: gpt-xx-mini">
-  <div class="note">ここに入れる値はどれも秘密情報ではありません。APIキーは使いません。<br>リダイレクトURI: <span id="sRedirect"></span><br>JSON書き出しには、食べた・捨てたの履歴も入ります。写真は入りません。</div>
+  <div class="note">ここに入れる値はどれも秘密情報ではありません。APIキーは使いません。<br>リダイレクトURI: <span id="sRedirect"></span><br>JSON書き出しには、食べた・捨てたの履歴も入ります。写真は入りません。<br><span id="sPersist"></span></div>
+  <div class="row"><button class="ghost" id="btnShare">別の端末に設定を渡す</button></div>
   <div class="row"><button class="ghost" id="btnExport">JSON書き出し</button><button id="btnSetSave">保存</button></div>
 </dialog>
 
@@ -377,7 +399,7 @@ $("btnSave").onclick = async () => {
   try {
     const shots = form.shots.map(s => s.blob), photo = form.changed && shots.length ? { id, thumb: await makeThumb(form.shots[0].url), shots } : null;
     await tx(["items", "photos"], "readwrite", (i, p) => { i.put(it); if (photo) p.put(photo); else if (form.changed) p.delete(id); });
-    $("dlgItem").close(); await render();
+    $("dlgItem").close(); await render(); keepData();
   } catch (e) { failed(e); } finally { $("btnSave").disabled = false; }
 };
 $("btnDelete").onclick = async () => {
@@ -468,6 +490,7 @@ $("btnSettings").onclick = () => {
   $("sTenant").value = cfg.tenant || ""; $("sClient").value = cfg.client || "";
   $("sEndpoint").value = cfg.endpoint || ""; $("sModel").value = cfg.model || "";
   $("sRedirect").textContent = REDIRECT; $("dlgSet").showModal();
+  isPersisted().then(ok => $("sPersist").textContent = ok ? "保存データ: ブラウザが自動で消さない状態です。" : "保存データ: 空き容量が足りないと、ブラウザが消すことがあります。");
 };
 $("btnSetSave").onclick = () => {
   Object.assign(cfg, { tenant: $("sTenant").value.trim(), client: $("sClient").value.trim(), endpoint: $("sEndpoint").value.trim().replace(/\/+$/, ""), model: $("sModel").value.trim() });
@@ -477,6 +500,73 @@ $("btnExport").onclick = async () => {
   const blob = new Blob([JSON.stringify([...await getAll("items"), ...await getAll("history")], null, 2)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "expiry-items.json"; a.click();
 };
+
+/* ---------- 設定を別の端末に渡す ----------
+   値は URL の # 以降に入れる（サーバーに送られない）。受け取り側は形を確かめ、見せて、押されたときだけ保存する */
+const AZURE_HOSTS = [".openai.azure.com", ".services.ai.azure.com", ".cognitiveservices.azure.com"];
+const azureUrl = (v, hosts) => { try { const u = new URL(v); return u.protocol === "https:" && !u.port && !u.username && !u.password && !u.search && !u.hash && hosts.some(h => u.hostname.endsWith(h) && /^[a-z0-9-]+$/.test(u.hostname.slice(0, -h.length))); } catch { return false; } };
+const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const SETTINGS = [
+  ["tenant", "テナントID", v => GUID.test(v)],
+  ["client", "クライアントID", v => GUID.test(v)],
+  ["endpoint", "エンドポイント", v => azureUrl(v, AZURE_HOSTS)],
+  ["model", "デプロイ名", v => /^[\w.-]{1,64}$/.test(v)]
+];
+const badSettings = c => SETTINGS.filter(([k, , ok]) => !ok(c[k] || "")).map(([, label]) => label);
+
+$("btnShare").onclick = async () => {
+  const bad = badSettings(cfg);
+  if (bad.length) return toast(`先に正しい値を入れて「保存」してください: ${bad.join("、")}`, 8000);
+  const link = `${REDIRECT}#setup=1&${new URLSearchParams(SETTINGS.map(([k]) => [k, cfg[k]]))}`;
+  $("shareLink").value = link; $("qr").hidden = true; $("dlgShare").showModal();
+  try {
+    // 描画はこのページの中だけで行い、値を外に送らない
+    const { default: qrcode } = await import("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm");
+    const q = qrcode(0, "M"); q.addData(link); q.make();
+    const n = q.getModuleCount(), px = 6, c = $("qr"), g = c.getContext("2d");
+    c.width = c.height = (n + 8) * px; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#000";
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 4) * px, (y + 4) * px, px, px);
+    c.hidden = false;
+  } catch { toast("QRを描けませんでした。リンクをコピーして使ってください。", 8000); }
+};
+$("btnShareClose").onclick = () => $("dlgShare").close();
+$("btnCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("shareLink").value); toast("リンクをコピーしました"); }
+  catch { $("shareLink").select(); toast("コピーできませんでした。選ばれているリンクを長押ししてコピーしてください。", 8000); }
+};
+
+let incoming = null;
+function receiveSetup() {
+  if (!location.hash.startsWith("#setup=")) return;
+  const p = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, "", location.pathname + location.search); // 読んだらすぐ消し、履歴や画面共有に残さない
+  const got = Object.fromEntries(SETTINGS.map(([k]) => [k, (p.get(k) || "").trim().replace(/\/+$/, "")])), bad = badSettings(got);
+  if (bad.length) return toast(`このリンクの設定は使えません（${bad.join("、")}の値が正しくありません）。何も変えていません。`, 10000);
+  const changed = SETTINGS.filter(([k]) => (cfg[k] || "") !== got[k]);
+  if (!changed.length) return toast("このリンクの設定は、もう入っています。");
+  const over = changed.some(([k]) => cfg[k]);
+  incoming = got;
+  $("setupTitle").textContent = over ? "今の設定を上書きしますか？" : "この設定を入れますか？";
+  $("setupNote").textContent = (over ? "この端末には別の設定が入っています。" : "") + "自分で作ったリンクのときだけ進めてください。他人のリンクだと、写真の送り先が他人のものに変わるおそれがあります。";
+  $("setupValues").replaceChildren(...SETTINGS.flatMap(([k, label]) => {
+    const dd = el("dd"); if (cfg[k] && cfg[k] !== got[k]) dd.append(el("del", "", cfg[k])); dd.append(got[k]);
+    return [el("dt", "", label), dd];
+  }));
+  $("btnSetupOk").textContent = over ? "上書きする" : "この設定を使う";
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  $("dlgSetup").showModal();
+}
+$("btnSetupCancel").onclick = () => $("dlgSetup").close();
+$("dlgSetup").onclose = () => { incoming = null; };
+$("btnSetupOk").onclick = () => {
+  if (!incoming) return;
+  localStorage.setItem("cfg", JSON.stringify(Object.assign(cfg, incoming))); location.reload();
+};
+window.addEventListener("hashchange", receiveSetup);
+
+/* ---------- 保存データを消されにくくする ---------- */
+const isPersisted = async () => { try { return !!await navigator.storage?.persisted?.(); } catch { return false; } };
+const keepData = async () => { try { if (items.length && !await isPersisted()) await navigator.storage?.persist?.(); } catch { /* 使えないブラウザでは何もしない */ } };
 
 /* ---------- Entra ID サインイン（キーなし） ---------- */
 async function initAuth() {
@@ -566,8 +656,10 @@ $("file").onchange = async e => {
   } finally { e.target.value = ""; }
 };
 
+receiveSetup();
 await initAuth();
-render();
+await render();
+keepData();
 </script>
 </body>
 </html>
