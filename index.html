@@ -293,7 +293,7 @@ function card(it) {
   const eat = el("button", "ghost", "食べた"), toss = el("button", "ghost", "捨てた");
   eat.onclick = e => { e.stopPropagation(); closeItem(it, "eaten"); };
   toss.onclick = e => { e.stopPropagation(); closeItem(it, "tossed"); };
-  acts.append(el("div", "tags", labels(it).join("・")), eat, toss);
+  acts.append(el("div", "tags", labels(it).join(" / ")), eat, toss);
   body.append(top, el("div", "meta", [`${it.type === "use" ? "消費" : "賞味"} ${it.date}`, it.place, it.amount].filter(Boolean).join("・")), acts);
   box.append(thumbButton(src, src ? `${it.name}の写真を大きく見る` : `${it.name}に写真を追加`, () => src ? openPhoto(it) : openItem(it)), body);
   box.onclick = () => openItem(it);
