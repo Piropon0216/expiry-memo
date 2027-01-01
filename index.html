@@ -657,9 +657,9 @@ $("file").onchange = async e => {
 };
 
 receiveSetup();
-await initAuth();
-await render();
+await render(); // サインインの準備を待たずに、端末内の品を先に出す
 keepData();
+await initAuth();
 </script>
 </body>
 </html>
