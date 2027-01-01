@@ -2,7 +2,7 @@
 
 食品パッケージを撮影して賞味期限を管理する PWA のたたき台。まず自分用、将来は収益化も視野。
 
-## 現状（2027-01-01）
+## 現状（2027-01-02）
 
 - `index.html` 1ファイル完結。ビルド不要。GitHub Pages で配信
   - URL: https://piropon0216.github.io/expiry-memo/
@@ -12,23 +12,55 @@
 - 一覧: 小さな写真、商品名・タグ・メーカーの文字検索、保管場所とタグでの絞り込み。写真をタップで大きく表示
 - 「食べた」「捨てた」は消さずに履歴へ移す。直後の「元に戻す」と、分析画面の履歴の「戻す」で一覧に戻せる。登録ミスは編集画面から削除
 - 分析: 分類ごとの登録数、期限切れになりやすい分類、よく買う品、履歴。割合は10件（`MIN_RATE`）以上のときだけ出す
-- データは端末内 IndexedDB のみ（サーバー保存なし）。JSON 書き出しあり（現在の品と履歴。写真は容量が大きいので含めない）
+- データは端末内 IndexedDB に置く。設定の「保存先の冷蔵庫」を入れると、自分の Azure Blob とも同期する（入れなければ端末内だけ）。JSON 書き出しあり（現在の品と履歴。写真は容量が大きいので含めない）
 - 認証は Entra ID（MSAL.js、SPA、リダイレクト方式）。**APIキーは使わない**
   - スコープ: `https://ai.azure.com/.default`
   - 呼び先: `{endpoint}/openai/v1/responses`（Responses API、model にデプロイ名）
-  - テナントID・クライアントID・エンドポイント・デプロイ名はアプリの設定画面で入力し localStorage に保存（コードには書かない）
+  - テナントID・クライアントID・エンドポイント・デプロイ名・保存先はアプリの設定画面で入力し localStorage に保存（コードには書かない）
+- 設定の受け渡し: 設定画面の「別の端末に設定を渡す」で、設定の値（4つと、あれば保存先）を `#setup=1&…` に入れたリンクとQRを作る
+  - `#` 以降はサーバーに送られない。受け取った側は読んだらすぐURLから消し、形（GUID、Azure のホスト、https）を確かめ、値を見せて、押されたときだけ保存する。別の設定があれば上書きを聞く
+  - リンクにサインイン情報や食品データは入れない。項目を足すときは `SETTINGS` に検査とセットで足す
+  - QR はページ内で描く（jsDelivr の qrcode-generator 1.4.4 を使用。値は外に送らない）
+- 品が登録されたら `navigator.storage.persist()` を呼び、ブラウザに自動で消されにくくする。結果は設定画面に出る
 
-## データの形（IndexedDB `expiry`、version 2）
+## データの形（IndexedDB `expiry`、version 3）
 
 | store | 中身 |
 |---|---|
-| `items` | 今ある品。`id, name, date, type, place, category, tags[], maker, amount, added, updated`（古い品は `code` を持つことがある） |
-| `photos` | `id`（品と同じ）、`thumb`（216px 四方）、`shots[]`（長辺1024px、最大3枚。先頭が一覧に出る）。どちらも JPEG の Blob |
-| `history` | 食べた・捨てた品。`items` の中身に `status`（`eaten` / `tossed`）と `closed`（日時）を足したもの。写真は `photos` に残る |
+| `items` | 今ある品。`id, name, date, type, place, category, tags[], maker, amount, added, updated`（古い品は `code` を持つことがある）。保存先を使うときは `addedBy`（登録した人の表示名） |
+| `photos` | `id`（品と同じ）、`thumb`（216px 四方）、`shots[]`（長辺1024px、最大3枚。先頭が一覧に出る。まだ受け取っていない写真は null）。どちらも JPEG の Blob。`keys[]` は各写真の SHA-256 |
+| `history` | 食べた・捨てた品。`items` の中身に `status`（`eaten` / `tossed`）と `closed`（日時）、`closedBy`（その人の表示名）を足したもの。写真は `photos` に残る |
+| `sync` | 品ごとに、最後に Azure と揃えた内容（`rec`）、その ETag、書き込みの印（`w`）、返事を待っている書き込み（`sending`）。`#target` は揃えた相手の保存先 |
 
-- version 1 → 2 は `photos` と `history` を足すだけで、`items` には触らない
-- 一度 version 2 で開いた端末では、version 1 のコードに戻すと DB を開けない。戻すときは version 2 のまま直す
+- version 1 → 2 は `photos` と `history`、2 → 3 は `sync` を足すだけで、`items` には触らない
+- 一度 version 3 で開いた端末では、前の version のコードに戻すと DB を開けない。戻すときは version 3 のまま直す
 - 形を変えるときは version を上げ、`onupgradeneeded` に差分だけを足す
+
+## Azure との同期（冷蔵庫）
+
+データは人ではなく冷蔵庫にひもづける。**1つの冷蔵庫 = 1つの非公開コンテナー**。だれが入れるかは、そのコンテナーへの「Storage Blob Data Contributor」だけで決まる（アプリ側に利用者の一覧は持たない）。サーバー、キー、SAS は使わず、ブラウザが Entra ID のトークン（`https://storage.azure.com/user_impersonation`）で直接読み書きする。
+
+| 置き場所（コンテナーの中） | 中身 |
+|---|---|
+| `items/<id>.json` | 1品1件。`v`（1）, `id`, `state`（`live` / `eaten` / `tossed` / `deleted`）, `name, date, type, place, category, tags[], maker, amount, code, added, addedBy, updated, closed, closedBy`, `photos[]`（SHA-256。先頭が一覧に出る）, `w[]`（書き込みの印、直近20回）。空の項目は書かない |
+| `photos/<id>/<SHA-256>.jpg` | 写真。中身で名前が決まるので上書きが起きない |
+
+- 変更は「最後に揃えた内容」との差で見つける。端末の時計には頼らない。書き込みは必ず ETag の条件つき（`If-Match` / `If-None-Match: *`）で、外れたら読み直して項目ごとに統合する
+- 別々の項目の変更は両方残す。同じ項目なら先に Azure に届いた方を残し、使わなかった値を画面で知らせる。タグと写真は足し引きを合わせる。削除と編集がぶつかったら編集を残す
+- 削除は `state: deleted` を残して伝える。Azure に品が無いことは、端末から消す理由にしない（空の端末や作り直したコンテナーで消えない）
+- 書く前に印と中身を `sending` に控える。返事が届かなかった書き込みを、別の端末の変更と取り違えないため
+- 写真が届いているかは毎回の一覧で見る。送れなかった写真は記録に載せず、次の回に送り直す。どの品にも載っていない写真は、7日たったら Azure から消す（Azure の時計で測る）
+- 読めない記録や新しい版（`v` が1でない）の記録は、上書きも削除もしない。形を変えるときは `v` を上げる
+- 表示名は Entra の `name` だけを残し、メールアドレスは残さない。画面には2人以上が使い始めてから出す
+- 同期は、起動時、変更の1.5秒後、画面に戻ったとき、電波が戻ったときに走る。失敗したら1〜15分の間をあけてやり直す
+
+用意のしかたは `azure/README.md`。分かっている限界:
+
+- 返事が届かないまま、別の端末が同じ品を20回以上書き換えると、自分の前の値を別の端末の変更として扱う（使わなかった値は知らせる）
+- 1週間以上つながらなかった端末が、その間に消された品を編集で戻すと、写真だけ戻らないことがある
+- 保存先を変えて戻すと、その間にほかの保存先で消した品は戻る
+- ページ自体はオフラインで開き直せない（Service Worker なし）。開いたままなら電波なしで登録できる
+- `https://piropon0216.github.io` の下のページは、どれも同じ localStorage（サインインのトークンを含む）を読める。ほかのページを公開するときは注意し、家族以外に広げる前に専用の配信元へ移す
 
 ## 確認済みと未検証
 
@@ -36,12 +68,19 @@
 2. アプリ登録の委任 API 権限: 「Azure Machine Learning Services」の追加が必要だった
 3. 実物パッケージでの期限印字の読み取り精度（ドット印字、`27.03.15` 形式、年月のみ表示）: 未検証
 4. 分類・タグ・メーカー・内容量の読み取り精度: 未検証（動作確認は模擬の応答）
+5. 同期: 模擬の保存先と、Microsoft の公式エミュレーター Azurite（CORS の設定は `azure/setup-storage.sh` と同じ値）で確認。本物の Azure とサインインの組み合わせは未検証
+6. `azure/setup-storage.sh`: 模擬の `az` で確認。本物の Azure では未実行
 
 ## 人間（オーナー）の操作が必要なもの
 
 - Entra アプリ登録（SPA、リダイレクトURI は上記 URL と完全一致）
 - Foundry リソースの IAM で自分に「Azure AI User」を付与
 - 初回サインインと同意
+- 冷蔵庫（保存先）を作ることと、アプリ登録への「Azure Storage」の権限の追加（`azure/README.md`）
+
+## テスト
+
+`cd test && npm install && npm test`。`index.html` の実コードをそのまま動かし、カメラ、サインイン、Foundry と Azure の応答だけを模擬する。`breakage.test.mjs` は、わざと壊す確認で見つかった不具合の再発防止。直した不具合は、ここに再現する確認を足してから直す
 
 ## 守るルール
 
@@ -51,6 +90,7 @@
 
 ## 次の候補タスク
 
+- 冷蔵庫に家族を招待する手順と、冷蔵庫の切り替え画面
 - JSON 取り込み（書き出しの逆。ホスティング移行時のデータ移送用。写真の移し方も決める）
 - 履歴が増えたときの古い写真の整理
 - Private 化 + Azure Static Web Apps（Free）への移行（専用オリジンになる）

@@ -26,6 +26,8 @@ main{padding:0 12px}
 .tabs{display:flex;gap:4px;margin:0 0 12px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .tabs button{flex:1;background:transparent;color:var(--sub);padding:8px}
 .tabs button[aria-selected=true]{background:var(--accent);color:#fff;font-weight:600}
+#btnSync{display:block;width:100%;margin:0 0 10px;padding:7px 10px;font-size:12px;text-align:left;background:transparent;color:var(--sub);border:1px solid var(--line)}
+#btnSync.warn{color:var(--bad);border-color:var(--bad)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 10px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;padding:7px 12px;font-size:13px;border-radius:999px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
@@ -74,6 +76,11 @@ input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);b
 #dlgPhoto header button{flex:0 0 auto;color:#fff;border-color:#777}
 #dlgPhoto .cap{font-size:13px;opacity:.8}
 #pShots img{display:block;width:100%;max-height:82dvh;object-fit:contain;margin:0 auto 10px}
+#qr{display:block;width:min(100%,300px);margin:12px auto;border-radius:8px;background:#fff;image-rendering:pixelated}
+.values{margin:12px 0;font-size:13px}
+.values dt{color:var(--sub);font-size:12px;margin-top:8px}
+.values dd{margin:2px 0 0;overflow-wrap:anywhere}
+.values del{color:var(--sub);display:block}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
 .panel h2{font-size:15px;margin:0 0 4px}
 .panel .note{margin:0 0 10px}
@@ -106,6 +113,7 @@ input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);b
     <button role="tab" id="tabList" aria-selected="true">一覧</button>
     <button role="tab" id="tabStats" aria-selected="false">分析</button>
   </div>
+  <button id="btnSync" hidden></button>
   <section id="viewList">
   <div class="summary">
     <div><b id="cOver">0</b><span>期限切れ</span></div>
@@ -133,7 +141,7 @@ input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);b
   <h2 id="dlgTitle" tabindex="-1" autofocus>内容を確認</h2>
   <div class="shots" id="fShots"></div>
   <div class="note" id="fShotNote"></div>
-  <label for="fName">商品名</label><input id="fName">
+  <label for="fName">商品名</label><input id="fName" maxlength="200">
   <label for="fDate">期限日</label><input id="fDate" type="date">
   <div class="cols">
     <div><label for="fType">種別</label>
@@ -145,12 +153,28 @@ input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);b
   <label for="fTags">タグ（「、」で区切る）</label><input id="fTags" placeholder="例: 朝食、低脂肪" autocomplete="off">
   <div class="chips" id="fTagChips"></div>
   <div class="cols">
-    <div><label for="fMaker">メーカー</label><input id="fMaker"></div>
-    <div><label for="fAmount">内容量</label><input id="fAmount" placeholder="例: 1000ml"></div>
+    <div><label for="fMaker">メーカー</label><input id="fMaker" maxlength="200"></div>
+    <div><label for="fAmount">内容量</label><input id="fAmount" maxlength="200" placeholder="例: 1000ml"></div>
   </div>
   <div class="note" id="fNote"></div>
   <div class="row"><button class="ghost" id="btnCancel">やめる</button><button id="btnSave">保存</button></div>
   <div class="row" id="rowDelete"><button class="ghost danger" id="btnDelete">登録ミスとして削除</button></div>
+</dialog>
+
+<dialog id="dlgShare">
+  <h2 tabindex="-1" autofocus>別の端末に設定を渡す</h2>
+  <div class="note">渡したい端末のカメラでQRを読むか、リンクを自分あてに送って開いてください。</div>
+  <canvas id="qr" role="img" aria-label="設定を渡すQRコード"></canvas>
+  <label for="shareLink">リンク</label><input id="shareLink" readonly>
+  <div class="note">入っているのは設定の値だけです。サインインの情報、食品、写真は入りません。自分の端末だけで使ってください。</div>
+  <div class="row"><button class="ghost" id="btnShareClose">閉じる</button><button id="btnCopy">リンクをコピー</button></div>
+</dialog>
+
+<dialog id="dlgSetup">
+  <h2 id="setupTitle" tabindex="-1" autofocus></h2>
+  <div class="note" id="setupNote"></div>
+  <dl class="values" id="setupValues"></dl>
+  <div class="row"><button class="ghost" id="btnSetupCancel">やめる</button><button id="btnSetupOk"></button></div>
 </dialog>
 
 <dialog id="dlgPhoto">
@@ -164,15 +188,23 @@ input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);b
   <label>アプリ登録のクライアントID（SPA）</label><input id="sClient" placeholder="xxxxxxxx-xxxx-...">
   <label>エンドポイント</label><input id="sEndpoint" placeholder="https://＜リソース名＞.openai.azure.com">
   <label>デプロイ名（画像対応モデル）</label><input id="sModel" placeholder="例: gpt-xx-mini">
-  <div class="note">ここに入れる値はどれも秘密情報ではありません。APIキーは使いません。<br>リダイレクトURI: <span id="sRedirect"></span><br>JSON書き出しには、食べた・捨てたの履歴も入ります。写真は入りません。</div>
-  <div class="row"><button class="ghost" id="btnExport">JSON書き出し</button><button id="btnSetSave">保存</button></div>
+  <label>保存先の冷蔵庫（Azure Blob、任意）</label><input id="sStorage" placeholder="https://＜アカウント名＞.blob.core.windows.net/fridge-1">
+  <div class="note">ここに入れる値はどれも秘密情報ではありません。APIキーは使いません。<br>リダイレクトURI: <span id="sRedirect"></span><br>JSON書き出しには、食べた・捨てたの履歴も入ります。写真は入りません。<br><span id="sPersist"></span></div>
+  <div class="row"><button class="ghost" id="btnShare">別の端末に設定を渡す</button></div>
+  <div class="row"><button class="ghost" id="btnExport">JSON書き出し</button></div>
+  <div class="row"><button class="ghost" id="btnSetClose">やめる</button><button id="btnSetSave">保存</button></div>
 </dialog>
 
 <script type="module">
 const $ = id => document.getElementById(id);
 const SCOPES = ["https://ai.azure.com/.default"];
 const REDIRECT = location.origin + location.pathname;
-const cfg = JSON.parse(localStorage.getItem("cfg") || "{}");
+const storedCfg = () => { try { const c = JSON.parse(localStorage.getItem("cfg") || "{}"); return c && typeof c === "object" ? c : {}; } catch { return {}; } }; // 壊れていても起動し、設定から直せる
+const cfg = storedCfg(); // この画面で使っている値。別のタブが後から変えた値は storedCfg() で見る
+// 受け取りリンクの値は、ほかの準備を待たずにすぐアドレスから消し、履歴や画面共有に残さない
+const takeSetup = () => { const h = location.hash; if (!h.startsWith("#setup=")) return ""; history.replaceState(null, "", location.pathname + location.search); return h; };
+let arrived = takeSetup(), onSetup = h => { arrived = h; };
+window.addEventListener("hashchange", () => { const h = takeSetup(); if (h) onSetup(h); });
 let pca = null, account = null, editing = null;
 
 const toast = (m, ms = 4000, act = null) => {
@@ -183,16 +215,19 @@ const toast = (m, ms = 4000, act = null) => {
   $("toastAct").onclick = () => { hide(); act.fn(); };
   clearTimeout(toast.t); toast.t = setTimeout(hide, ms); toast.hide = hide;
 };
+window.addEventListener("unhandledrejection", e => toast(`うまく動きませんでした。画面を読み込み直してください。（${e.reason?.message || e.reason}）`, 10000));
 const el = (tag, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== "") e.textContent = text; return e; };
 
 /* ---------- IndexedDB（データは端末内のみ） ----------
    v1: items
-   v2: photos（id ごとに thumb と shots）、history（食べた・捨てた品）を追加。items の中身は触らない */
+   v2: photos（id ごとに thumb と shots）、history（食べた・捨てた品）を追加。items の中身は触らない
+   v3: sync（最後に Azure と揃えた内容）を追加。ほかの中身は触らない */
 const db = await new Promise((ok, ng) => {
-  const r = indexedDB.open("expiry", 2);
+  const r = indexedDB.open("expiry", 3);
   r.onupgradeneeded = e => {
     if (e.oldVersion < 1) r.result.createObjectStore("items", { keyPath: "id" });
     if (e.oldVersion < 2) { r.result.createObjectStore("photos", { keyPath: "id" }); r.result.createObjectStore("history", { keyPath: "id" }); }
+    if (e.oldVersion < 3) r.result.createObjectStore("sync", { keyPath: "id" });
   };
   r.onblocked = () => toast("このアプリを開いている別のタブを閉じてください。閉じると自動で続きます。", 600000);
   r.onsuccess = () => { toast.hide?.(); ok(r.result); };
@@ -212,7 +247,8 @@ const CATS = ["乳製品・卵", "肉・魚", "野菜・果物", "豆腐・納�
 const NOCAT = "未分類";
 const clip = (v, n) => typeof v === "string" ? v.trim().slice(0, n) : "";
 const fold = s => String(s || "").normalize("NFKC").toLowerCase().replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
-const cleanTags = list => [...new Map(list.map(t => clip(t, 20).replace(/^[#＃]/, "")).filter(Boolean).map(t => [fold(t), t])).values()].slice(0, 10);
+const MAX_TAGS = 10;
+const cleanTags = list => [...new Map(list.map(t => clip(t, 20).replace(/^[#＃]/, "")).filter(Boolean).map(t => [fold(t), t])).values()];
 const labels = it => cleanTags([it.category || "", ...(it.tags || [])]);
 const haystack = it => fold([it.name, it.maker, it.place, ...labels(it)].join("\n"));
 
@@ -237,9 +273,10 @@ async function loadThumbs() {
 }
 let viewing = [];
 async function openPhoto(it) {
-  const p = await getPhoto(it.id); if (!p?.shots?.length) return;
+  const p = await getPhoto(it.id), got = (p?.shots || []).filter(Boolean);
+  if (!got.length) return toast("写真はまだ取り込めていません。つながると取り込みます。");
   $("pName").textContent = it.name; $("pCap").textContent = `${it.type === "use" ? "消費" : "賞味"}期限 ${it.date}`;
-  viewing = p.shots.map(b => URL.createObjectURL(b));
+  viewing = got.map(b => URL.createObjectURL(b));
   $("pShots").replaceChildren(...viewing.map((u, i) => { const m = el("img"); m.src = u; m.alt = `${it.name}の写真 ${i + 1}`; return m; }));
   $("dlgPhoto").showModal(); $("dlgPhoto").scrollTop = 0;
 }
@@ -249,12 +286,14 @@ $("dlgPhoto").onclose = () => { $("pShots").replaceChildren(); viewing.forEach(U
 /* ---------- 一覧 ---------- */
 const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const daysLeft = iso => Math.round((new Date(iso + "T00:00:00") - today()) / 86400000);
+const isDate = s => typeof s === "string" && /^20\d\d-\d\d-\d\d$/.test(s) && ymd(new Date(s + "T00:00:00")) === s;
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 let items = [], view = "list";
 const filter = { q: "", place: "", tags: new Set() };
 
 async function render() {
-  items = (await getAll("items")).sort((a, b) => a.date.localeCompare(b.date));
+  people = new Set([...await getAll("items"), ...await getAll("history")].flatMap(it => [it.addedBy, it.closedBy]).filter(Boolean));
+  items = (await getAll("items")).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
   await loadThumbs();
   const left = items.map(it => daysLeft(it.date));
   $("cOver").textContent = left.filter(d => d < 0).length;
@@ -291,12 +330,11 @@ function card(it) {
   const d = daysLeft(it.date), box = el("div", "item " + (d < 0 ? "over" : d <= 3 ? "soon" : ""));
   const src = thumbs.get(it.id);
   const body = el("div", "body"), top = el("div", "top"), acts = el("div", "acts");
-  top.append(el("div", "name", it.name), el("div", "days", d < 0 ? `${-d}日超過` : d === 0 ? "今日まで" : `あと${d}日`));
+  top.append(el("div", "name", it.name), el("div", "days", Number.isNaN(d) ? "期限不明" : d < 0 ? `${-d}日超過` : d === 0 ? "今日まで" : `あと${d}日`));
   const eat = el("button", "ghost", "食べた"), toss = el("button", "ghost", "捨てた");
-  eat.onclick = e => { e.stopPropagation(); closeItem(it, "eaten"); };
-  toss.onclick = e => { e.stopPropagation(); closeItem(it, "tossed"); };
+  for (const [b, status] of [[eat, "eaten"], [toss, "tossed"]]) b.onclick = e => { e.stopPropagation(); eat.disabled = toss.disabled = true; closeItem(it, status); }; // 続けて押しても1回
   acts.append(el("div", "tags", labels(it).join(" / ")), eat, toss);
-  body.append(top, el("div", "meta", [`${it.type === "use" ? "消費" : "賞味"} ${it.date}`, it.place, it.amount].filter(Boolean).join("・")), acts);
+  body.append(top, el("div", "meta", [`${it.type === "use" ? "消費" : "賞味"} ${it.date}`, it.place, it.amount].filter(Boolean).join("・") + byWhom(it.addedBy)), acts);
   box.append(thumbButton(src, src ? `${it.name}の写真を大きく見る` : `${it.name}に写真を追加`, () => src ? openPhoto(it) : openItem(it)), body);
   box.onclick = () => openItem(it);
   return box;
@@ -304,24 +342,35 @@ function card(it) {
 $("q").oninput = () => { filter.q = $("q").value; renderList(); };
 $("btnClear").onclick = () => { filter.q = $("q").value = ""; filter.place = ""; filter.tags.clear(); renderChips(); renderList(); };
 
+/* ---------- だれが（同じ冷蔵庫を2人以上で使うとき用） ---------- */
+// 保存先を使うときだけ、サインイン中の人の表示名を残す。メールアドレスは残さない
+const me = () => cfg.storage ? clip(localStorage.getItem("who"), 40) : "";
+let people = new Set();
+const byWhom = name => name && people.size > 1 ? `・${name}` : ""; // 1人で使っている間は出さない
+
 /* ---------- 食べた・捨てた（消さずに履歴へ移す） ---------- */
 const DONE = { eaten: "食べた", tossed: "捨てた" };
 async function closeItem(it, status) {
   try {
-    await tx(["items", "history"], "readwrite", (i, h) => { i.delete(it.id); h.put({ ...it, status, closed: new Date().toISOString() }); });
-    await render();
+    let done = false; const closedBy = me();
+    await tx(["items", "history"], "readwrite", (i, h) => { const q = i.get(it.id); q.onsuccess = () => { if (!q.result) return; done = true; h.put({ ...q.result, status, closed: new Date().toISOString(), ...(closedBy && { closedBy }) }); i.delete(it.id); }; });
+    await render(); queueSync();
+    if (!done) return toast(`「${it.name}」はもう一覧にありません。履歴を見てください。`, 8000);
     toast(`「${it.name}」を「${DONE[status]}」にしました`, 8000, { label: "元に戻す", fn: () => reopenItem(it.id) });
-  } catch (e) { failed(e); }
+  } catch (e) { failed(e); renderList(); }
 }
 async function reopenItem(id) {
   try {
-    await tx(["items", "history"], "readwrite", (i, h) => { const q = h.get(id); q.onsuccess = () => { if (!q.result) return; const { status, closed, ...it } = q.result; i.put(it); h.delete(id); }; });
-    await render();
+    let done = false;
+    await tx(["items", "history"], "readwrite", (i, h) => { const q = h.get(id); q.onsuccess = () => { if (!q.result) return; done = true; const { status, closed, closedBy, ...it } = q.result; i.put(it); h.delete(id); }; });
+    await render(); queueSync();
+    if (!done && !items.some(x => x.id === id)) toast("この品は、別の端末かタブで削除されていました。", 8000);
   } catch (e) { failed(e); }
 }
 
 /* ---------- 登録・編集 ---------- */
-let form = { item: {}, shots: [], changed: false };
+let form = { item: {}, shots: [], changed: false }, opening = 0;
+const lockSave = () => { $("btnSave").disabled = !!(form.busy || form.saving); };
 $("fCat").append(new Option(NOCAT, ""), ...CATS.map(c => new Option(c, c)));
 const tagInput = () => cleanTags($("fTags").value.split(/[、,，]+/));
 function renderTagChips() {
@@ -347,11 +396,23 @@ function renderShots() {
   $("fShots").replaceChildren(...tiles);
   $("fShotNote").textContent = form.shots.length > 1 ? "緑の枠の写真が一覧に出ます。タップで選べます。" : form.shots.length ? "" : "カメラの絵を押すと写真を付けられます。";
 }
-const shotsOf = blobs => blobs.map(blob => ({ blob, url: URL.createObjectURL(blob) }));
+const shotsOf = (blobs, keys = []) => blobs.map((blob, i) => ({ blob, key: keys[i], url: blob ? URL.createObjectURL(blob) : "" })); // blob が無い写真は取り込み待ち
+// 前の内容 o から、片方（now）と、もう片方（mine）が足した・外したものを合わせる。並びは now に従い、先頭を変えたのが mine だけなら mine に従う
+const mergeList = (o, now, mine) => {
+  if (o && same(now, o)) return mine;
+  const was = o || [], keep = [...now.filter(x => !was.includes(x) || mine.includes(x)), ...mine.filter(x => !was.includes(x) && !now.includes(x))];
+  return o && now[0] === o[0] && mine[0] !== o[0] ? [...mine.filter(x => keep.includes(x)), ...keep.filter(x => !mine.includes(x))] : keep;
+};
+const formValues = () => ({ name: $("fName").value.trim(), date: $("fDate").value, type: $("fType").value, place: $("fPlace").value, category: $("fCat").value, tags: tagInput(), maker: $("fMaker").value.trim(), amount: $("fAmount").value.trim() });
 async function openItem(it, note = "", blobs = null) {
-  const saved = blobs || !it.id ? null : await getPhoto(it.id);
+  const turn = ++opening;
+  if (it.id) it = await tx(["items", "history"], "readonly", (i, h) => { const a = i.get(it.id), b = h.get(it.id), q = {}; b.onsuccess = () => { q.result = a.result || b.result; }; return q; }); // 一覧が同期の途中で古くても、今の中身から始める
+  if (!it) { await render(); return toast("この品は、別の端末かタブで削除されていました。", 8000); }
+  let saved = blobs || !it.id ? null : await getPhoto(it.id);
+  if (saved && !saved.keys) { await addKeys(); saved = await getPhoto(it.id); }
+  if (turn !== opening) return; // 待つ間に別の画面が開いたら、そちらを残す
   form.shots.forEach(s => URL.revokeObjectURL(s.url));
-  form = { item: it, shots: shotsOf(blobs || saved?.shots || []), changed: !!blobs };
+  form = { item: it, shots: shotsOf(blobs || saved?.shots || [], saved?.keys), had: saved?.keys || [], changed: !!blobs };
   editing = it.id || null;
   $("dlgTitle").textContent = editing ? "編集" : "内容を確認";
   $("fName").value = it.name || ""; $("fDate").value = it.date || "";
@@ -359,31 +420,64 @@ async function openItem(it, note = "", blobs = null) {
   $("fCat").value = it.category || ""; $("fTags").value = (it.tags || []).join("、");
   $("fMaker").value = it.maker || ""; $("fAmount").value = it.amount || "";
   $("rowDelete").hidden = !editing;
+  form.was = formValues(); lockSave();
   renderShots(); renderTagChips();
   $("fNote").textContent = note; $("dlgItem").showModal(); $("dlgItem").scrollTop = 0;
 }
+// 読めない写真があっても、読めた分は使う
+async function shrinkAll(files) {
+  const all = await Promise.allSettled(files.slice(0, 3).map(shrink)), good = all.flatMap(r => r.value || []);
+  return { good, note: [files.length > 3 && "写真は1品に3枚までです。入りきらない分は付けていません。", good.length < all.length && `${all.length - good.length}枚は画像を読めませんでした。`].filter(Boolean).join(" ") };
+}
 $("fileAdd").onchange = async e => {
-  const files = [...e.target.files].slice(0, 3 - form.shots.length); e.target.value = "";
-  try { form.shots.push(...shotsOf(await Promise.all(files.map(async f => (await shrink(f)).keep)))); form.changed = true; renderShots(); }
-  catch (err) { toast(err.message, 8000); }
+  const files = [...e.target.files], f = form; e.target.value = ""; if (f.saving) return;
+  f.busy = (f.busy || 0) + 1; lockSave(); $("fShotNote").textContent = "写真を準備中…"; // 準備が全部終わるまで保存させず、写真が落ちるのを防ぐ
+  const { good, note } = await shrinkAll(files), fit = shotsOf(good.map(x => x.keep)).slice(0, Math.max(0, 3 - f.shots.length));
+  f.shots.push(...fit); f.changed ||= fit.length > 0; f.busy--; if (f !== form) return;
+  lockSave(); renderShots(); if (f.busy) $("fShotNote").textContent = "写真を準備中…";
+  if (note || fit.length < good.length) toast(note || "写真は1品に3枚までです。入りきらない分は付けていません。", 8000);
 };
 $("btnCancel").onclick = () => $("dlgItem").close();
 $("btnSave").onclick = async () => {
-  if (!$("fName").value.trim() || !$("fDate").value) return toast("商品名と期限日を入れてください");
-  const now = new Date().toISOString(), id = editing || crypto.randomUUID();
-  // 画面にない項目（以前のバーコードなど）は元の値のまま残す
-  const it = { ...form.item, id, name: $("fName").value.trim(), date: $("fDate").value, type: $("fType").value, place: $("fPlace").value, category: $("fCat").value, tags: tagInput(), maker: $("fMaker").value.trim(), amount: $("fAmount").value.trim(), added: form.item.added || now, updated: now };
-  $("btnSave").disabled = true;
+  const f = form, got = formValues(), { item, was, had, changed, shots: pics } = f, touched = Object.keys(got).filter(k => !same(got[k], was[k])), set = k => !editing || touched.includes(k);
+  if (f.busy || f.saving) return;
+  if ((set("name") && !got.name) || (set("date") && !got.date)) return toast("商品名と期限日を入れてください");
+  if (set("date") && !isDate(got.date)) return toast("期限日の年を、2000〜2099年の4桁で入れてください");
+  if (touched.includes("tags") && $("fTags").value.split(/[、,，]+/).some(t => t.trim().replace(/^[#＃]/, "").length > 20)) return toast("タグは1つ20字までです");
+  if (touched.includes("tags") && got.tags.length > Math.max(MAX_TAGS, was.tags.length)) return toast(`タグは${MAX_TAGS}個までです（いま${got.tags.length}個）`);
+  if (editing && !touched.length && !changed) return $("dlgItem").close(); // 何も変えていなければ書かない。別の端末の変更や削除を打ち消さない
+  f.saving = true; lockSave();
+  const now = new Date().toISOString(), id = editing || crypto.randomUUID(), fresh = !editing, lost = [], by = me();
   try {
-    const shots = form.shots.map(s => s.blob), photo = form.changed && shots.length ? { id, thumb: await makeThumb(form.shots[0].url), shots } : null;
-    await tx(["items", "photos"], "readwrite", (i, p) => { i.put(it); if (photo) p.put(photo); else if (form.changed) p.delete(id); });
-    $("dlgItem").close(); await render();
-  } catch (e) { failed(e); } finally { $("btnSave").disabled = false; }
+    const shots = await Promise.all(pics.map(async s => ({ blob: s.blob, key: s.key || await hashOf(s.blob) }))), cover = pics[0]?.blob ? await makeThumb(pics[0].url) : null;
+    await tx(["items", "history", "photos"], "readwrite", (i, h, p) => {
+      const a = i.get(id), b = h.get(id), c = p.get(id);
+      c.onsuccess = () => {
+        // 開いている間に同期などで中身が変わっていたら、この画面で変えた項目だけを今の中身に重ねる。画面にない項目は残す
+        const cur = a.result || b.result, base = cur || item, it = { ...base, id, updated: now }; it.added ||= now; if (fresh && by) it.addedBy = by;
+        for (const k of cur ? touched : Object.keys(got)) {
+          const seen = base[k] ?? (k === "tags" ? [] : "");
+          it[k] = k === "tags" && cur ? mergeList(item.tags || [], seen, got.tags) : got[k];
+          if (cur && k !== "tags" && !same(seen, was[k]) && !same(seen, got[k])) lost.push({ name: it.name, key: k, kept: got[k], lost: seen });
+        }
+        (a.result || !(b.result || it.status) ? i : h).put(it);
+        if (cur && !changed) return; // 別の端末で消された品を戻すときは、写真も書き戻す
+        const pool = new Map([...(c.result?.keys || []).map((key, n) => [key, c.result.shots[n]]), ...shots.map(s => [s.key, s.blob])]);
+        const mine = [...new Set(shots.map(s => s.key))], theirs = c.result?.keys || [], keys = cur ? mergeList(had, theirs, mine) : mine;
+        if (cur && mine[0] && mine[0] !== had[0] && keys[0] !== mine[0]) { keys.splice(keys.indexOf(mine[0]), 1); keys.unshift(mine[0]); lost.push({ name: it.name, key: "photos", kept: "今選んだ写真", lost: "別の端末で選んだ写真" }); }
+        const same1 = keys[0] === shots[0]?.key;
+        if (keys.length) p.put({ id, keys, shots: keys.map(k => pool.get(k) || null), thumb: same1 ? cover : c.result?.thumb || null, thumbKey: same1 ? cover && keys[0] : c.result?.thumbKey || null }); else p.delete(id);
+      };
+    });
+  } catch (e) { f.saving = false; lockSave(); return failed(e); }
+  if (f === form) $("dlgItem").close(); // 待つ間に開いた別の品の画面は閉じない
+  if (fresh) { filter.q = $("q").value = ""; filter.place = ""; filter.tags.clear(); } // 絞り込みに隠れて「登録できていない」と見えるのを防ぐ
+  await render(); keepData(); queueSync(); tellLost(lost, "開いている間に別の端末でも変わっていたので、今入れた方にしました。");
 };
 $("btnDelete").onclick = async () => {
-  if (!editing || !confirm(`「${form.item.name}」の記録と写真を消します。元に戻せません。`)) return;
+  if (!editing || !confirm(`「${form.item.name}」の記録と写真を消します。元に戻せません。${cfg.storage ? "ほかの端末からも消えます。" : ""}`)) return;
   const id = editing;
-  try { await tx(["items", "photos"], "readwrite", (i, p) => { i.delete(id); p.delete(id); }); $("dlgItem").close(); await render(); }
+  try { await tx(["items", "history", "photos"], "readwrite", (i, h, p) => { i.delete(id); h.delete(id); p.delete(id); }); $("dlgItem").close(); await render(); queueSync(); }
   catch (e) { failed(e); }
 };
 $("btnManual").onclick = () => openItem({});
@@ -444,7 +538,7 @@ async function renderStats() {
   const log = panel("履歴", hist.length ? "押し間違いは「戻す」で一覧に戻せます。" : "「食べた」「捨てた」を押した品がここに残ります。");
   for (const h of hist.slice(0, historyShown)) {
     const src = thumbs.get(h.id), r = el("div", "line"), b = el("div", "body"), back = el("button", "ghost small", "戻す");
-    b.append(el("div", "name", h.name), el("div", "meta", `${ymd(new Date(h.closed))} ${DONE[h.status]}${isLate(h) ? "（期限後）" : ""}`));
+    b.append(el("div", "name", h.name), el("div", "meta", `${ymd(new Date(h.closed))} ${DONE[h.status]}${isLate(h) ? "（期限後）" : ""}${byWhom(h.closedBy)}`));
     back.onclick = () => reopenItem(h.id);
     if (src) r.append(thumbButton(src, `${h.name}の写真を大きく見る`, () => openPhoto(h), true));
     r.append(b, back); log.append(r);
@@ -464,19 +558,99 @@ $("tabList").onclick = () => show("list");
 $("tabStats").onclick = () => show("stats");
 
 /* ---------- 設定 ---------- */
+// 別のタブが先に変えた設定を消さないよう、保存されている今の値に重ねる
+function saveCfg(patch) {
+  try { localStorage.setItem("cfg", JSON.stringify({ ...storedCfg(), ...patch })); } catch (e) { return failed(e); }
+  location.reload();
+}
+// 保存するのは、確かめた URL を組み直した形。ポータルからコピーしがちな末尾の /openai/… は外す
+const tidyUrl = v => { v = v.trim(); if (!/^https:\/\/[\w.-]+(:443)?(\/[\w./-]*)?$/i.test(v)) return v; try { const u = new URL(v); return u.origin + u.pathname.replace(/\/+$/, "").replace(/\/openai(\/.*)?$/i, ""); } catch { return v; } };
+$("btnSetClose").onclick = () => $("dlgSet").close();
+const FIELDS = { tenant: "sTenant", client: "sClient", endpoint: "sEndpoint", model: "sModel", storage: "sStorage" };
+let shown = {};
 $("btnSettings").onclick = () => {
-  $("sTenant").value = cfg.tenant || ""; $("sClient").value = cfg.client || "";
-  $("sEndpoint").value = cfg.endpoint || ""; $("sModel").value = cfg.model || "";
+  const c = storedCfg(); shown = {};
+  for (const [k, id] of Object.entries(FIELDS)) $(id).value = shown[k] = c[k] || "";
   $("sRedirect").textContent = REDIRECT; $("dlgSet").showModal();
+  isPersisted().then(ok => $("sPersist").textContent = ok ? "保存データ: ブラウザが自動で消さない状態です。" : "保存データ: 空き容量が足りないと、ブラウザが消すことがあります。");
 };
 $("btnSetSave").onclick = () => {
-  Object.assign(cfg, { tenant: $("sTenant").value.trim(), client: $("sClient").value.trim(), endpoint: $("sEndpoint").value.trim().replace(/\/+$/, ""), model: $("sModel").value.trim() });
-  localStorage.setItem("cfg", JSON.stringify(cfg)); location.reload();
+  const now = Object.fromEntries(Object.entries(FIELDS).map(([k, id]) => [k, $(id).value.trim()]));
+  now.endpoint = tidyUrl(now.endpoint.split("?")[0]); now.storage = tidyUrl(now.storage);
+  const patch = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== shown[k])); // 変えた項目だけを保存し、別のタブが変えた項目は残す
+  if (patch.endpoint && !azureUrl(patch.endpoint, AZURE_HOSTS)) return toast("エンドポイントは https://＜リソース名＞.openai.azure.com の形で入れてください", 8000);
+  if (patch.storage && !storageUrl(patch.storage)) return toast("保存先は https://＜アカウント名＞.blob.core.windows.net/＜冷蔵庫の名前＞ の形で入れてください", 8000);
+  saveCfg(patch);
 };
 $("btnExport").onclick = async () => {
   const blob = new Blob([JSON.stringify([...await getAll("items"), ...await getAll("history")], null, 2)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "expiry-items.json"; a.click();
 };
+
+/* ---------- 設定を別の端末に渡す ----------
+   値は URL の # 以降に入れる（サーバーに送られない）。受け取り側は形を確かめ、見せて、押されたときだけ保存する */
+const AZURE_HOSTS = [".openai.azure.com", ".services.ai.azure.com", ".cognitiveservices.azure.com"];
+const azureUrl = (v, hosts) => { try { const u = new URL(v); return v === tidyUrl(v) && v.startsWith("https://") && v.length <= 300 && /^[\w:/.-]+$/.test(v) && u.protocol === "https:" && !u.port && !u.username && !u.password && !u.search && !u.hash && hosts.some(h => u.hostname.endsWith(h) && /^[a-z0-9-]+$/.test(u.hostname.slice(0, -h.length))); } catch { return false; } };
+const storageUrl = v => v === "" || (azureUrl(v, [".blob.core.windows.net"]) && /^\/[a-z0-9](-?[a-z0-9]){2,62}$/.test(new URL(v).pathname)); // 空なら同期しない。コンテナー1つが冷蔵庫1つ
+const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const SETTINGS = [
+  ["tenant", "テナントID", v => GUID.test(v)],
+  ["client", "クライアントID", v => GUID.test(v)],
+  ["endpoint", "エンドポイント", v => azureUrl(v, AZURE_HOSTS)],
+  ["model", "デプロイ名", v => /^[\w.-]{1,64}$/.test(v)],
+  ["storage", "保存先", storageUrl]
+];
+const badSettings = c => SETTINGS.filter(([k, , ok]) => !ok(c[k] || "")).map(([, label]) => label);
+
+$("btnShare").onclick = async () => {
+  const bad = badSettings(cfg);
+  if (bad.length) return toast(`先に正しい値を入れて「保存」してください: ${bad.join("、")}`, 8000);
+  const link = `${REDIRECT}#setup=1&${new URLSearchParams(SETTINGS.filter(([k]) => cfg[k]).map(([k]) => [k, cfg[k]]))}`;
+  $("shareLink").value = link; $("qr").hidden = true; $("dlgShare").showModal();
+  try {
+    // 描画はこのページの中だけで行い、値を外に送らない
+    const { default: qrcode } = await import("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm");
+    const q = qrcode(0, "M"); q.addData(link); q.make();
+    const n = q.getModuleCount(), px = 6, c = $("qr"), g = c.getContext("2d");
+    c.width = c.height = (n + 8) * px; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#000";
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 4) * px, (y + 4) * px, px, px);
+    c.hidden = false;
+  } catch { toast("QRを描けませんでした。リンクをコピーして使ってください。", 8000); }
+};
+$("btnShareClose").onclick = () => $("dlgShare").close();
+$("btnCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("shareLink").value); toast("リンクをコピーしました"); }
+  catch { $("shareLink").select(); toast("コピーできませんでした。選ばれているリンクを長押ししてコピーしてください。", 8000); }
+};
+
+let incoming = null;
+function receiveSetup(hash) {
+  if (!hash) return;
+  const now = storedCfg();
+  const p = new URLSearchParams(hash.slice(1)), got = Object.fromEntries(SETTINGS.map(([k]) => [k, tidyUrl(p.get(k) || "")])), bad = badSettings(got);
+  if (!got.storage) delete got.storage; // 保存先のないリンクでは、今の保存先を変えない
+  if (bad.length) return toast(`このリンクの設定は使えません（${bad.join("、")}の値が正しくありません）。何も変えていません。`, 10000);
+  const sent = SETTINGS.filter(([k]) => k in got), changed = sent.filter(([k]) => (now[k] || "") !== got[k]);
+  if (!changed.length) return toast("このリンクの設定は、もう入っています。");
+  const over = changed.some(([k]) => now[k]);
+  incoming = got;
+  $("setupTitle").textContent = over ? "今の設定を上書きしますか？" : "この設定を入れますか？";
+  $("setupNote").textContent = (over ? "この端末には別の設定が入っています。" : "") + "自分で作ったリンクのときだけ進めてください。他人のリンクだと、写真の送り先や保存先が他人のものに変わるおそれがあります。" + ($("dlgItem").open || reading ? "進めると、編集中の内容と読み取り中の写真は保存されません。" : "");
+  $("setupValues").replaceChildren(...sent.flatMap(([k, label]) => {
+    const dd = el("dd"); if (now[k] && now[k] !== got[k]) dd.append(el("del", "", now[k])); dd.append(got[k]);
+    return [el("dt", "", label), dd];
+  }));
+  if (!got.storage && now.storage) $("setupValues").append(el("dt", "", "保存先"), el("dd", "", "今のまま変えません"));
+  $("btnSetupOk").textContent = over ? "上書きする" : "この設定を使う";
+  if ($("dlgSetup").open) $("dlgSetup").close();
+  $("dlgSetup").showModal(); // 編集中の画面は閉じず、上に重ねる
+}
+$("btnSetupCancel").onclick = () => $("dlgSetup").close();
+$("btnSetupOk").onclick = () => $("dlgSetup").open && saveCfg(incoming);
+
+/* ---------- 保存データを消されにくくする ---------- */
+const isPersisted = async () => { try { return !!await navigator.storage?.persisted?.(); } catch { return false; } };
+const keepData = async () => { try { if (items.length && !await isPersisted()) await navigator.storage?.persist?.(); } catch { /* 使えないブラウザでは何もしない */ } };
 
 /* ---------- Entra ID サインイン（キーなし） ---------- */
 async function initAuth() {
@@ -490,19 +664,286 @@ async function initAuth() {
     await pca.initialize();
     const r = await pca.handleRedirectPromise();
     account = r?.account || pca.getAllAccounts()[0] || null;
-    if (account) $("btnLogin").textContent = "サインイン済";
+    if (account) { $("btnLogin").textContent = "サインイン済"; if (cfg.storage) localStorage.setItem("who", clip(account.name, 40)); }
   } catch (e) { toast("サインイン初期化に失敗: " + e.message, 8000); }
 }
 $("btnLogin").onclick = () => {
   if (!pca) return toast("先に「設定」でテナントIDとクライアントIDを入れてください");
   if (account) return toast(account.username + " でサインイン中");
-  pca.loginRedirect({ scopes: SCOPES });
+  pca.loginRedirect({ scopes: SCOPES, ...(cfg.storage && { extraScopesToConsent: STORAGE_SCOPES }) });
 };
 async function getToken() {
   if (!pca || !account) throw new Error("サインインしてください");
   try { return (await pca.acquireTokenSilent({ scopes: SCOPES, account })).accessToken; }
   catch { await pca.acquireTokenRedirect({ scopes: SCOPES, account }); throw new Error("再サインインします"); }
 }
+
+/* ---------- Azure との同期 ----------
+   items/<id>.json   1品1件。状態（live / eaten / tossed / deleted）と写真の名前を持つ。削除は deleted を残して他の端末に伝える
+   photos/<id>/<中身のSHA-256>.jpg   中身で名前が決まるので、上書きも衝突もしない
+   端末側は「最後に揃えた内容」(sync の rec) を覚え、今の中身との差で変更を見つける。時計には頼らない。
+   書き込みは必ず ETag の条件つき。条件に外れたら読み直し、項目ごとに統合する。 */
+const STORAGE_SCOPES = ["https://storage.azure.com/user_impersonation"];
+const KEY = /^[0-9a-f]{64}$/, STATES = ["live", "eaten", "tossed", "deleted"], DAY = 86400000;
+const canon = o => JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
+const same = (a, b) => canon(a ?? null) === canon(b ?? null);
+const blank = v => v == null || v === "" || (Array.isArray(v) && !v.length);
+const pack = o => Object.fromEntries(Object.entries(o).filter(([, v]) => !blank(v)));
+const hashOf = async blob => [...new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, "0")).join("");
+const graveOf = id => ({ v: 1, id, state: "deleted" });
+const gone = r => r?.state === "deleted";
+
+class SyncStop extends Error { constructor(message, kind = "error") { super(message); this.kind = kind; } } // この回の同期を止める理由
+class Clash extends Error { } // 読んでから書くまでに相手が変わった
+
+async function storageToken() {
+  try { return (await pca.acquireTokenSilent({ scopes: STORAGE_SCOPES, account })).accessToken; }
+  catch (e) { throw /interaction|consent|login/i.test(`${e.name} ${e.errorCode} ${e.message}`) ? new SyncStop("タップしてAzureへの保存を許可してください", "auth") : new SyncStop("サインインを確かめられませんでした", "offline"); }
+}
+async function blobCall(method, path, { query = "", headers = {}, body, pass = [] } = {}) {
+  const token = await storageToken();
+  let res;
+  try { res = await fetch(cfg.storage + path + query, { method, body, cache: "no-store", signal: AbortSignal.timeout(30000), headers: { Authorization: "Bearer " + token, "x-ms-version": "2023-11-03", ...headers } }); }
+  catch { throw new SyncStop(navigator.onLine === false ? "オフラインです。つながると同期します" : "Azureにつながりませんでした", "offline"); }
+  if (res.ok || pass.includes(res.status)) { blobCall.bad = 0; return res; }
+  if (res.status === 401 || res.status === 403) throw new SyncStop("保存先に入る権限がありません（作った直後は反映に10分ほどかかります）");
+  if (res.status === 404 && !path) throw new SyncStop("保存先のコンテナーが見つかりません");
+  blobCall.bad = (blobCall.bad || 0) + 1; // 1つの品や写真だけの失敗なら次へ進み、3回続いたら止める
+  throw new SyncStop(`Azureの応答が正しくありません（${res.status}）`, !path ? "error" : blobCall.bad < 3 ? "item" : "busy");
+}
+const bare = tag => (tag || "").replace(/^W\//, "").replace(/"/g, "");
+const unless = etag => etag ? { "If-Match": `"${etag}"` } : { "If-None-Match": "*" };
+
+async function listBlobs() {
+  const out = new Map(); let marker = "", now = 0;
+  do {
+    const res = await blobCall("GET", "", { query: `?restype=container&comp=list${marker && "&marker=" + encodeURIComponent(marker)}` });
+    now = Date.parse(res.headers.get("Date")) || 0;
+    const doc = new DOMParser().parseFromString((await res.text()).replace(/^\ufeff/, ""), "application/xml"), text = (n, t) => n.getElementsByTagName(t)[0]?.textContent || "";
+    if (doc.documentElement.nodeName !== "EnumerationResults") throw new SyncStop("Azureの一覧を読めませんでした");
+    for (const b of doc.getElementsByTagName("Blob")) out.set(text(b, "Name"), { etag: bare(text(b, "Etag")), modified: Date.parse(text(b, "Last-Modified")) || 0 });
+    marker = text(doc, "NextMarker");
+  } while (marker);
+  return { blobs: out, now };
+}
+
+/* 受け取った中身は決まった形だけ通す。知らない項目は消さずに残す。w は書き込みの印（直近20回分）で、中身とは分けて扱う */
+function readRecord(id, text) {
+  let r; try { r = JSON.parse(text); } catch { return null; }
+  if (r && typeof r === "object") { delete r.w; delete r.status; }
+  const str = (v, n) => v === undefined || (typeof v === "string" && v.length <= n);
+  if (!r || typeof r !== "object" || Array.isArray(r) || r.v !== 1 || r.id !== id || !STATES.includes(r.state)) return null;
+  if (gone(r)) return graveOf(id);
+  const ok = typeof r.name === "string" && r.name && str(r.name, 300) && typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && ["best", "use", undefined].includes(r.type) && ["冷蔵", "冷凍", "常温", undefined].includes(r.place)
+    && ["category", "maker", "amount", "code", "addedBy", "closedBy"].every(k => str(r[k], 300)) && ["added", "updated", "closed"].every(k => str(r[k], 40)) && (r.state === "live" || !!r.closed)
+    && [r.tags ?? [], r.photos ?? []].every(Array.isArray) && (r.tags ?? []).every(t => typeof t === "string" && t.length <= 300) && (r.photos ?? []).every(k => typeof k === "string" && KEY.test(k));
+  return ok ? pack(r) : null;
+}
+const marksOf = text => { try { const w = JSON.parse(text).w; return Array.isArray(w) ? w.filter(t => typeof t === "string" && t.length <= 40).slice(-20) : []; } catch { return []; } };
+const toRecord = (it, photo) => { const { status, ...rest } = it; return pack({ ...rest, v: 1, state: status || "live", photos: photo?.keys }); };
+const fromRecord = r => { const { v, state, photos, ...rest } = r; return { type: "best", place: "冷蔵", ...rest, ...(state !== "live" && { status: state }) }; };
+
+/* base（最後に揃えた内容）から見て、片方だけが変えた項目はそのまま採る。両方が別の値に変えた項目は、先に Azure に届いた方 */
+function merge(base, mine, theirs, notes = []) {
+  const b = base && !gone(base) ? base : null;
+  if (gone(mine) || gone(theirs)) {
+    const other = gone(mine) ? theirs : mine;
+    return gone(other) || (b && same({ ...other, updated: 0 }, { ...b, updated: 0 })) ? graveOf(mine.id) : other; // 片方が消し、もう片方が変えていたら、変えた方を残す
+  }
+  const out = { v: 1, id: mine.id }, note = (key, kept, lost) => notes.push({ name: theirs.name, key, kept, lost });
+  for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+    const l = mine[k], r = theirs[k], o = b?.[k];
+    if (["v", "id", "added", "addedBy", "closed", "closedBy", "__proto__"].includes(k)) continue;
+    if (k === "tags" || k === "photos") {
+      out[k] = mergeList(b && (o || []), r || [], l || []);
+      if (k === "photos" && b && l?.[0] && l[0] !== o?.[0] && out[k][0] !== l[0]) note(k, "先に保存された写真", "この端末で選んだ写真");
+    } else if (k === "updated") out[k] = [l, r].filter(Boolean).sort().at(-1);
+    else if (same(l, r) || (b && same(l, o))) out[k] = r;
+    else if (b && same(r, o)) out[k] = l;
+    else { out[k] = blank(r) ? l : r; if (b || (!blank(l) && !blank(r))) note(k, out[k], blank(r) ? r : l); }
+  }
+  const first = theirs.added && !(mine.added < theirs.added) ? theirs : mine; out.added = first.added; out.addedBy = first.addedBy;
+  if (out.state !== "live") { const old = b && b.state === theirs.state && b.closed === theirs.closed && mine.state === theirs.state, end = out.state === theirs.state && theirs.closed && !old ? theirs : mine; out.closed = end.closed; out.closedBy = end.closedBy; }
+  return pack(out);
+}
+
+/* ---------- 端末側の読み書き ---------- */
+const STORES = ["items", "history", "photos", "sync"];
+async function addKeys() {
+  for (const p of await getAll("photos")) if (!p.keys) {
+    const keys = await Promise.all(p.shots.map(hashOf));
+    await tx("photos", "readwrite", s => { const q = s.get(p.id); q.onsuccess = () => { if (q.result && !q.result.keys && q.result.shots.length === keys.length) s.put({ ...q.result, keys, thumbKey: keys[0] }); }; });
+  }
+}
+async function snapshot() {
+  const got = {}; await tx(STORES, "readonly", (...ss) => { ss.forEach((s, n) => { s.getAll().onsuccess = e => { got[STORES[n]] = e.target.result; }; }); });
+  const photo = new Map(got.photos.map(p => [p.id, p])), local = new Map(), rows = new Map(got.sync.filter(r => r.id !== "#target").map(r => [r.id, r]));
+  for (const it of [...got.items, ...got.history]) local.set(it.id, toRecord(it, photo.get(it.id)));
+  return { local, rows };
+}
+// 端末の中身が expect のままのときだけ rec に置き換え、揃えた内容も同時に覚える。違っていたら何もしない（次の回で統合する）
+const applyLocal = (id, expect, rec, row) => new Promise((ok, ng) => {
+  let done = false; const t = db.transaction(STORES, "readwrite"), [i, h, p, s] = STORES.map(n => t.objectStore(n)), a = i.get(id), b = h.get(id), c = p.get(id);
+  c.onsuccess = () => {
+    const it = a.result || b.result; if (!same(it ? toRecord(it, c.result) : null, expect)) return;
+    done = true; s.put(row); i.delete(id); h.delete(id);
+    if (gone(rec)) return p.delete(id);
+    (rec.state === "live" ? i : h).put(fromRecord(rec));
+    const keys = rec.photos || [], old = c.result; if (same(keys, old?.keys || [])) return;
+    if (!keys.length) return p.delete(id);
+    const keep = old?.thumbKey === keys[0];
+    p.put({ id, keys, shots: keys.map(k => old?.shots[old.keys.indexOf(k)] || null), thumb: keep ? old.thumb : null, thumbKey: keep ? keys[0] : null });
+  };
+  t.oncomplete = () => ok(done); t.onerror = t.onabort = () => ng(t.error);
+});
+const putRow = row => tx("sync", "readwrite", s => s.put(row));
+
+/* ---------- 送る・受け取る ---------- */
+const photoPath = (id, key) => `/photos/${id}/${key}.jpg`;
+// 写真が届いているかは、毎回の一覧（run.blobs）だけを信じる。「送ったはず」は覚えない。返すのは、品の記録に載せてよい写真
+async function sendPhotos(id, keys, listed, run) {
+  const need = keys.filter(k => !run.blobs.has(photoPath(id, k).slice(1))), drop = new Set(); if (!need.length) return keys;
+  const p = await getPhoto(id);
+  let cut = false;
+  for (const key of need) {
+    const n = p?.keys?.indexOf(key) ?? -1; if (n < 0) throw new Clash(); // 送る間に端末側で変わった
+    if (!p.shots[n]) { if (!listed.includes(key)) drop.add(key); continue; } // この端末もまだ受け取っていない
+    if (cut) { if (!listed.includes(key)) drop.add(key); continue; }
+    try { await blobCall("PUT", photoPath(id, key), { body: p.shots[n], headers: { "x-ms-blob-type": "BlockBlob", "Content-Type": "image/jpeg", ...unless() }, pass: [409, 412] }); }
+    catch (e) { if (!["item", "busy", "offline"].includes(e.kind)) throw e; cut = e.kind !== "item"; run.photoFails++; if (!listed.includes(key)) drop.add(key); }
+  }
+  return keys.filter(k => !drop.has(k));
+}
+// 返事が届かないまま終わっても、次に「自分が書いたもの」と分かるよう、送る前に印と中身を控える
+async function send(id, rec, row, etag, run) {
+  const mark = crypto.randomUUID().slice(0, 13), w = [...(etag && row?.w || []), mark].slice(-20), base = row?.rec;
+  if (!readRecord(id, JSON.stringify(rec))) { run.unsent++; return; } // ほかの端末で読めない形のものは送らない
+  // 写真だけ失敗したら、その写真を載せずに品を送る。端末側には残るので、次の回に「増えた写真」として送り直す
+  const keys = rec.photos || [], sent = await sendPhotos(id, keys, base?.photos || [], run);
+  if (sent.length < keys.length) { rec = pack({ ...rec, photos: sent }); if (etag && etag === row?.etag && same(rec, base)) return; }
+  await putRow({ ...row, id, sending: [...(row?.sending || []), { mark, rec }].slice(-20) });
+  const res = await blobCall("PUT", `/items/${id}.json`, { body: JSON.stringify({ ...rec, w }), headers: { "x-ms-blob-type": "BlockBlob", "Content-Type": "application/json", ...unless(etag) }, pass: [409, 412] });
+  if (!res.ok) throw new Clash();
+  const tag = bare(res.headers.get("ETag")); if (!tag) throw new SyncStop("保存先のCORS設定で ETag が読めません");
+  await putRow({ id, etag: tag, rec, w }); run.sent++;
+}
+async function syncOne(id, local, row, remote, run) {
+  const base = row?.rec, mine = local || (row ? graveOf(id) : null);
+  if (!remote) { // Azure に無いことを、端末から消す理由にはしない
+    if (mine && (!gone(mine) || (row.sending && !base))) return send(id, mine, row, null, run);
+    return row && tx("sync", "readwrite", s => s.delete(id));
+  }
+  if (row?.etag === remote.etag) return same(mine, base) ? sendPhotos(id, base.photos || [], base.photos || [], run) : send(id, mine, row, row.etag, run);
+  const res = await blobCall("GET", `/items/${id}.json`, { pass: [404] }); if (res.status === 404) throw new Clash();
+  const etag = bare(res.headers.get("ETag")), text = await res.text(), theirs = readRecord(id, text), w = marksOf(text); if (!etag) throw new SyncStop("保存先のCORS設定で ETag が読めません");
+  if (!theirs) { run.unread++; return; } // 読めないものは上書きも削除もしない
+  const from = row?.sending?.findLast(s => w.includes(s.mark))?.rec || base, notes = [], next = { id, etag, rec: theirs, w };
+  const rec = mine && !(from && same(mine, from)) ? merge(from, mine, theirs, notes) : theirs;
+  if (!await applyLocal(id, local, rec, next)) throw new Clash();
+  if (!same(rec, local)) run.applied++;
+  run.notes.push(...notes);
+  if (!same(rec, theirs)) await send(id, rec, next, etag, run);
+}
+async function fetchPhotos(run) {
+  for (const p of lastly(await getAll("photos"), p => p.id)) {
+    if (!p.keys || (p.shots.every(Boolean) && p.thumbKey === p.keys[0])) continue;
+    const got = new Map();
+    for (const [n, key] of p.keys.entries()) if (!p.shots[n]) {
+      let res; try { res = await blobCall("GET", photoPath(p.id, key), { pass: [404] }); } catch (e) { troubled.add(p.id); if (e.kind !== "item") throw e; run.photoFails++; continue; }
+      if (!res.ok) { run.absent++; continue; }
+      const raw = await res.blob().catch(() => null); if (!raw || await hashOf(raw) !== key) { run.photoFails++; continue; } // 途中で切れたものは捨てる
+      got.set(key, new Blob([raw], { type: "image/jpeg" }));
+    }
+    const first = p.shots[0] || got.get(p.keys[0]); let thumb = null;
+    if (first && p.thumbKey !== p.keys[0]) { const u = URL.createObjectURL(first); thumb = await makeThumb(u).catch(() => null); URL.revokeObjectURL(u); }
+    if (!got.size && !thumb) continue;
+    await tx("photos", "readwrite", s => { const q = s.get(p.id); q.onsuccess = () => {
+      const c = q.result; if (!c) return; const fit = thumb && c.keys[0] === p.keys[0];
+      s.put({ ...c, shots: c.keys.map((k, n) => c.shots[n] || got.get(k) || null), ...(fit && { thumb, thumbKey: c.keys[0] }) });
+    }; });
+    run.applied++;
+  }
+}
+// どの品にも載っていない写真を、7日たってから Azure から消す（別の端末の変更で品が戻ることがあるため）。日数は Azure の時計で測る
+async function sweep(run) {
+  const rows = new Map((await getAll("sync")).map(r => [r.id, r])), old = b => run.now && b.modified && run.now - b.modified >= 7 * DAY, drop = new Map();
+  for (const [name, b] of run.blobs) {
+    const [, id, key] = name.match(/^photos\/([\w-]{1,80})\/([0-9a-f]{64})\.jpg$/) || []; if (!id || !old(b)) continue;
+    const item = run.blobs.get(`items/${id}.json`), row = rows.get(id);
+    if (item ? row?.etag === item.etag && (gone(row.rec) ? old(item) : !row.rec.photos?.includes(key)) : !row) drop.set(id, [...(drop.get(id) || []), name]);
+  }
+  for (const [id, names] of drop) {
+    const res = await blobCall("GET", `/items/${id}.json`, { pass: [404] }); if (bare(res.headers.get("ETag")) !== (rows.get(id)?.etag || "")) continue; // 直前に品が変わっていたら消さない
+    for (const name of names) await blobCall("DELETE", "/" + name, { pass: [404] });
+  }
+}
+const troubled = new Set(); // 前に失敗した品。後回しにして、ほかの品を止めない
+const lastly = (list, id) => [...list].sort((a, b) => troubled.has(id(a)) - troubled.has(id(b)));
+async function syncRound(run, last) {
+  Object.assign(run, await listBlobs(), { photoFails: 0, absent: 0, unread: 0, unsent: 0, itemFails: 0 });
+  await addKeys();
+  const { local, rows } = await snapshot(), remote = new Map(); let clash = 0;
+  for (const [name, r] of run.blobs) { const m = name.match(/^items\/([\w-]{1,80})\.json$/); if (m) remote.set(m[1], r); }
+  for (const id of lastly(new Set([...remote.keys(), ...local.keys(), ...rows.keys()]), id => id)) {
+    const fails = run.photoFails;
+    try { await syncOne(id, local.get(id), rows.get(id), remote.get(id), run); if (run.photoFails === fails) troubled.delete(id); else troubled.add(id); }
+    catch (e) { if (e instanceof Clash) { clash++; continue; } troubled.add(id); if (e.kind === "item") run.itemFails++; else throw e; } // 1品の失敗で残りを止めない
+  }
+  if (clash && !last) return true;
+  run.itemFails += clash; await fetchPhotos(run);
+  await sweep(run).catch(() => {}); // 片付けの失敗は次の回に任せる
+}
+
+/* ---------- いつ同期するか ---------- */
+const LABEL = { name: "商品名", date: "期限日", type: "種別", place: "保管場所", category: "分類", maker: "メーカー", amount: "内容量", state: "状態", code: "バーコード", photos: "一覧に出す写真" };
+const SHOW = { live: "今ある", eaten: "食べた", tossed: "捨てた", best: "賞味期限", use: "消費期限" };
+let syncing = null, again = false, needAuth = false, lastSync = 0, retry = 0;
+function syncStatus(text, warn = false) { $("btnSync").hidden = !cfg.storage; $("btnSync").textContent = text; $("btnSync").classList.toggle("warn", warn); }
+function tellLost(notes, why) {
+  const show = v => SHOW[v] || (blank(v) ? "空" : v), MAX = 8;
+  if (notes.length) toast([why, ...notes.slice(0, MAX).map(n => `${n.name}の${LABEL[n.key] || n.key}: 「${show(n.kept)}」を残し、「${show(n.lost)}」は使いませんでした`), notes.length > MAX && `ほか${notes.length - MAX}件`].filter(Boolean).join("\n"), 20000);
+}
+async function syncNow() {
+  if (!cfg.storage) return;
+  if ((storedCfg().storage || "") !== cfg.storage) return syncStatus("別のタブで保存先が変わりました。画面を読み込み直してください", true);
+  if (navigator.onLine === false) return syncStatus("オフラインです。つながると同期します");
+  if (!pca || !account) return syncStatus("Azureと同期するには、サインインしてください", true);
+  if (syncing) { again = true; return syncing; }
+  syncing = (async () => {
+    const run = { sent: 0, applied: 0, notes: [] };
+    try {
+      syncStatus("同期中…"); needAuth = false;
+      const work = async () => {
+        // 保存先を変えたら、前の保存先と揃えた記録は使わない
+        await tx("sync", "readwrite", s => { const q = s.get("#target"); q.onsuccess = () => { if (q.result?.url !== cfg.storage) { s.clear(); s.put({ id: "#target", url: cfg.storage }); } }; });
+        for (let n = 1; await syncRound(run, n === 5); n++); // 途中で相手が変えていたら読み直す。5回目で区切り、残りは次の回
+      };
+      if (navigator.locks) await navigator.locks.request("expiry-sync", work); else await work(); // 同じブラウザの別タブと同時に走らせない
+      lastSync = Date.now();
+      const left = [run.itemFails && `${run.itemFails}件は次の回に送受信します`, run.photoFails && `写真${run.photoFails}枚は次の回に送受信します`, run.absent && `写真${run.absent}枚は、撮った端末からまだ届いていません`, run.unsent && `${run.unsent}件は期限日などが正しくないため送れません。開いて直してください`, run.unread && `読めない品が${run.unread}件あります（そのまま残しています）`].filter(Boolean);
+      syncStatus([`同期済み ${new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}`, ...left].join("・"), !!left.length);
+      retry = run.itemFails || run.photoFails ? Math.min(retry * 2 || 60000, 900000) : 0;
+    } catch (e) {
+      needAuth = e.kind === "auth";
+      syncStatus(e instanceof SyncStop ? e.message + (needAuth ? "" : "・タップで再試行") : `同期できませんでした（${e?.message || e}）・タップで再試行`, e.kind !== "offline");
+      retry = needAuth ? 0 : Math.min(retry * 2 || 60000, 900000);
+    }
+    if (run.applied) await render();
+    tellLost(run.notes, "別の端末でも同じ項目を変えていたので、先に保存された方を残しました。");
+    if (retry && !queueSync.t) queueSync(retry); // 失敗したら間をあけて自動でやり直す
+  })();
+  try { await syncing; } finally { syncing = null; }
+  if (again) { again = false; queueSync(); }
+}
+const queueSync = (ms = 1500) => { clearTimeout(queueSync.t); if (cfg.storage) queueSync.t = setTimeout(() => { queueSync.t = 0; syncNow(); }, ms); };
+$("btnSync").onclick = () => needAuth ? pca.acquireTokenRedirect({ scopes: STORAGE_SCOPES, account }) : syncNow();
+function startSync() {
+  if (!cfg.storage) return;
+  window.addEventListener("online", () => queueSync(0));
+  document.addEventListener("visibilitychange", async () => { if (document.visibilityState !== "visible") return; await render(); if (Date.now() - lastSync > 30000) queueSync(0); });
+  syncNow();
+}
+
 
 /* ---------- 写真 → Foundry（Responses API） ---------- */
 // 1回の読み込みから、送信用（長辺1600、data URL）と端末保存用（長辺1024、Blob）を作る
@@ -540,7 +981,7 @@ async function readPhotos(images) {
 }
 // モデルの出力は決まった形だけ受け取る。読めなかった項目は空のまま
 const cleanResult = r => ({
-  name: clip(r.name, 80), date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || "") ? r.date : "", type: r.type === "use" ? "use" : "best",
+  name: clip(r.name, 80), date: isDate(r.date) ? r.date : "", type: r.type === "use" ? "use" : "best",
   place: ["冷蔵", "冷凍", "常温"].includes(r.place) ? r.place : "", category: CATS.includes(r.category) ? r.category : "",
   tags: cleanTags(Array.isArray(r.tags) ? r.tags : []).filter(t => t !== r.category).slice(0, 3),
   maker: clip(r.maker, 40), amount: clip(r.amount, 30), note: clip(r.note, 200)
@@ -551,23 +992,27 @@ $("btnShoot").onclick = () => {
   if (!account) return toast("先にサインインしてください");
   $("file").click();
 };
+let reading = 0;
 $("file").onchange = async e => {
-  const files = [...e.target.files].slice(0, 3); if (!files.length) return;
-  toast("読み取り中…", 60000);
-  let shots = [];
+  const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
+  toast("読み取り中…", 60000); reading++;
+  const { good, note: cut } = await shrinkAll(files), close = () => new Promise(ok => $("dlgItem").addEventListener("close", ok, { once: true }));
+  let item = {}, note = "";
   try {
-    shots = await Promise.all(files.map(shrink));
-    const { note, ...r } = await readPhotos(shots.map(s => s.send));
-    toast.hide();
-    openItem(r, [r.date ? "" : "期限の印字を読めませんでした。日付を入れてください。", note].filter(Boolean).join(" "), shots.map(s => s.keep));
-  } catch (err) {
-    const cors = err instanceof TypeError ? "\n（ブラウザから直接呼べていない可能性があります＝CORS）" : "";
-    toast("失敗: " + err.message + cors, 10000);
-  } finally { e.target.value = ""; }
+    if (!good.length) return toast("画像を読めませんでした。もう一度撮ってください。", 8000);
+    try { ({ note, ...item } = await readPhotos(good.map(s => s.send))); note = [item.date ? "" : "期限の印字を読めませんでした。日付を入れてください。", note].filter(Boolean).join(" "); }
+    catch (err) { note = `読み取れませんでした。写真は付けてあるので、手で入力して保存できます。（${err.message}${err instanceof TypeError ? "。電波が弱いか、ブラウザから直接呼べていない可能性があります" : ""}）`; }
+    if ($("toastMsg").textContent === "読み取り中…") toast.hide(); // 「元に戻す」などは消さない
+    while ($("dlgItem").open) { toast("写真の読み取りが終わりました。いまの画面を閉じると内容を出します。", 60000); await close(); toast.hide(); } // 入力中の内容を上書きしない
+    await openItem(item, [cut, note].filter(Boolean).join(" "), good.map(s => s.keep));
+  } finally { reading--; }
 };
 
+onSetup = receiveSetup; receiveSetup(arrived);
+await render(); // サインインの準備を待たずに、端末内の品を先に出す
+keepData();
 await initAuth();
-render();
+startSync();
 </script>
 </body>
 </html>
