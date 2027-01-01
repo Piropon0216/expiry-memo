@@ -1,0 +1,23 @@
+import { boot, wait } from "./harness.mjs"; import { IDBFactory } from "fake-indexeddb"; import assert from "assert"; import jsQRm from "jsqr"; const jsQR = jsQRm.default || jsQRm;
+const F = new URL("../index.html", import.meta.url); let n = 0; const ok = (t, c) => { assert(c, t); n++; console.log("ok", t); };
+const A = { tenant: "11111111-2222-3333-4444-555555555555", client: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", endpoint: "https://mihon.openai.azure.com", model: "demo-mini" };
+const B = { ...A, endpoint: "https://betsu.openai.azure.com" };
+const link = c => "#setup=1&" + new URLSearchParams(c), store = c => ({ cfg: JSON.stringify(c) }), cfgOf = x => x.w.localStorage.getItem("cfg");
+let a = await boot(F, new IDBFactory(), { store: store({ ...A, secret: "dont-share" }) });
+a.$("btnSettings").click(); a.$("btnShare").click(); await wait();
+const url = a.$("shareLink").value; ok("リンクは # 以降に4つの値だけ", url.startsWith("https://example.test/expiry-memo/#setup=1&") && [...new URLSearchParams(url.split("#")[1]).keys()].join() === "setup,tenant,client,endpoint,model" && !url.includes("dont-share"));
+const c = a.$("qr"), W = c.width, px = new Uint8ClampedArray(W * W * 4).fill(255); for (const [f, x, y, w, h] of a.rects) if (f === "#000") for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) px.set([0, 0, 0], (j * W + i) * 4);
+ok(`QRを読み取るとリンクと同じ（${W}px、${url.length}文字）`, jsQR(px, W, W)?.data === url);
+a.$("btnCopy").click(); await wait(); ok("コピー", a.clip[0] === url);
+const H = url.slice(url.indexOf("#"));
+let b = await boot(F, new IDBFactory(), { hash: H }); ok("新しい端末: 保存前に見せる", b.$("dlgSetup").open && !cfgOf(b) && b.$("setupValues").textContent.includes("mihon.openai") && b.$("btnSetupOk").textContent === "この設定を使う"); ok("URLから消える", b.w.location.hash === "" && b.w.location.href.endsWith("/expiry-memo/"));
+b.$("btnSetupOk").click(); assert.deepStrictEqual(JSON.parse(cfgOf(b)), A); ok("押すと保存して読み込み直す", b.o.reloaded);
+b = await boot(F, new IDBFactory(), { hash: H }); b.$("btnSetupCancel").click(); b.$("btnSetupOk").click(); ok("やめると何も保存しない", !cfgOf(b));
+b = await boot(F, new IDBFactory(), { hash: link(B), store: store(A) }); ok("別の設定がある端末: 上書きを聞き、元の値も見せる", b.$("dlgSetup").open && b.$("setupTitle").textContent.includes("上書き") && b.$("setupValues").querySelector("del").textContent === A.endpoint && JSON.parse(cfgOf(b)).endpoint === A.endpoint);
+b = await boot(F, new IDBFactory(), { hash: H, store: store(A) }); ok("同じ設定なら聞かない", !b.$("dlgSetup").open && b.toast().includes("もう入っています"));
+for (const [t, bad] of Object.entries({ "http": "http://mihon.openai.azure.com", "他社ホスト": "https://evil.example", "偽装1": "https://openai.azure.com.evil.example", "偽装2": "https://evil.example/.openai.azure.com", "偽装3": "https://evil.example#.openai.azure.com", "利用者名つき": "https://x@evil.example", "ポート": "https://mihon.openai.azure.com:8443", "ドットなし": "https://evilopenai.azure.com", "空": "" })) { b = await boot(F, new IDBFactory(), { hash: link({ ...A, endpoint: bad }) }); ok("受け付けない: " + t, !b.$("dlgSetup").open && !cfgOf(b) && b.toast().includes("エンドポイント") && b.w.location.hash === ""); }
+b = await boot(F, new IDBFactory(), { hash: link({ ...A, tenant: "../evil", model: "<img src=x>" }) }); ok("テナントとデプロイ名の形も確かめる", b.toast().includes("テナントID、デプロイ名"));
+b = await boot(F, new IDBFactory(), { store: store(A) }); b.w.location.hash = link(B); await wait(); ok("開いたままのタブで受け取っても聞く", b.$("dlgSetup").open);
+b = await boot(F, new IDBFactory(), { hash: "#code=abc&state=x", store: store(A) }); ok("サインインの戻りの # には触らない", b.w.location.hash === "#code=abc&state=x");
+b = await boot(F, new IDBFactory()); ok("空のときは保存の保護を頼まない", !b.o.persistCalls); b.$("btnManual").click(); await wait(); b.$("fName").value = "見本"; b.$("fDate").value = "2027-01-09"; b.$("btnSave").click(); await wait(); ok("登録したら頼む", b.o.persistCalls === 1);
+console.log("PASS setup", n); process.exit(0);
