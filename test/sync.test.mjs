@@ -1,7 +1,7 @@
 // 1つの模擬 Azure に、スマホとPCの2台（別々の端末内データベース）をつないで同期を確かめる
 import { boot, wait, dump } from "./harness.mjs"; import { AzureMock } from "./azure-mock.mjs"; import { IDBFactory } from "fake-indexeddb"; import assert from "assert";
-const F = new URL("../index.html", import.meta.url); let n = 0; const ok = (t, c) => { assert(c, t); n++; console.log("ok", t); };
-const CFG = { tenant: "11111111-2222-3333-4444-555555555555", client: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", endpoint: "https://mihon.openai.azure.com", model: "demo-mini", storage: "https://mihonstore.blob.core.windows.net/expiry-memo" };
+const F = new URL(process.env.APP || "../index.html", import.meta.url); let n = 0; const ok = (t, c) => { assert(c, t); n++; console.log("ok", t); };
+const CFG = { tenant: "11111111-2222-3333-4444-555555555555", client: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", endpoint: "https://mihon.openai.azure.com", model: "demo-mini", storage: "https://mihonstore.blob.core.windows.net/fridge-1" };
 const iso = k => new Date(Date.now() + k * 864e5).toISOString().slice(0, 10);
 
 export async function device(az, { idb = new IDBFactory(), cfg = CFG, ...o } = {}) {

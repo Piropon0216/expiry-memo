@@ -9,7 +9,7 @@ export class AzureMock {
     const req = { method: m, name, query: url.searchParams, headers: h }; this.log.push(`${m} ${name || "(list)"}`);
     const reply = (status, body = "", headers = {}) => { const r = new Response([204, 304].includes(status) ? null : body, { status, headers: { Date: new Date(this.now()).toUTCString(), ...headers } }); return r; };
     const act = async () => {
-      if (!/^https:\/\/[a-z0-9]{3,24}\.blob\.core\.windows\.net\/expiry-memo/.test(u)) return reply(404);
+      if (!/^https:\/\/[a-z0-9]{3,24}\.blob\.core\.windows\.net\/fridge-1/.test(u)) return reply(404);
       if (h.get("Authorization") !== "Bearer T:https://storage.azure.com/user_impersonation") return reply(401);
       if (!h.get("x-ms-version")) return reply(400);
       if (this.denied) return reply(403);
